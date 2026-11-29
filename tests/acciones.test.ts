@@ -42,13 +42,23 @@ describe('botones de fábrica', () => {
     const todos = v.botones.flatMap((b: { id: string; hijos?: { id: string }[] }) => [b.id, ...(b.hijos ?? []).map((h) => h.id)])
     expect(new Set(todos).size).toBe(todos.length)
   })
-  it('incluyen lo que pediste: impresoras, calculadora, Spotify con sus controles adentro y el sistema', () => {
+  it('incluyen lo que pediste: impresoras, calculadora, clima y los submenús de Spotify y Controles PC', () => {
     const ids = BOTONES_DE_FABRICA.map((b: { id: string }) => b.id)
-    for (const x of ['impresoras', 'calc', 'spotify', 'clima', 'suspender', 'apagar']) expect(ids).toContain(x)
+    for (const x of ['impresoras', 'calc', 'spotify', 'clima', 'controles']) expect(ids).toContain(x)
     const spotify = BOTONES_DE_FABRICA.find((b: { id: string }) => b.id === 'spotify')
     expect(spotify.tipo).toBe('submenu')
     expect(spotify.destino).toBe('spotify:')
-    expect(spotify.hijos.map((h: { tecla: string }) => h.tecla)).toEqual(['anterior', 'playpause', 'siguiente', 'vol_menos', 'vol_mas', 'silencio'])
+    expect(spotify.hijos.map((h: { tecla: string }) => h.tecla)).toEqual(['anterior', 'playpause', 'siguiente'])
+  })
+  it('el sonido y los controles de la PC están en el submenú Controles PC, no sueltos', () => {
+    const sueltos = BOTONES_DE_FABRICA.filter((b: { tipo: string }) => b.tipo === 'sistema' || b.tipo === 'medio')
+    expect(sueltos).toHaveLength(0)
+    const pc = BOTONES_DE_FABRICA.find((b: { id: string }) => b.id === 'controles')
+    expect(pc.tipo).toBe('submenu')
+    expect(pc.nombre).toBe('Controles PC')
+    expect(pc.destino).toBeUndefined() // entrar no abre ninguna app
+    const claves = pc.hijos.map((h: { tecla?: string; accion?: string }) => h.tecla ?? h.accion)
+    expect(claves).toEqual(['vol_menos', 'vol_mas', 'silencio', 'bloquear', 'pantalla_off', 'suspender', 'apagar'])
   })
   it('los controles de música ya no están sueltos: viven en el submenú', () => {
     expect(BOTONES_DE_FABRICA.filter((b: { tipo: string }) => b.tipo === 'medio')).toHaveLength(0)

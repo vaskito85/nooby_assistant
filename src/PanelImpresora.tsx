@@ -16,6 +16,7 @@ export function PanelImpresora({
   foto,
   soloUna,
   alOk,
+  etiqueta = 'OK',
 }: {
   texto: string
   estado: EstadoImpresora
@@ -27,6 +28,8 @@ export function PanelImpresora({
   /** Mostrar solo la tarjeta de `impresora` (cuando la imagen ya ocupa lugar). */
   soloUna?: boolean
   alOk: () => void
+  /** Lo que dice el botón (en el tablero, "Volver"). */
+  etiqueta?: string
 }) {
   const [fotoRota, setFotoRota] = useState<string | null>(null)
   const conFoto = !!foto && foto !== fotoRota
@@ -63,9 +66,9 @@ export function PanelImpresora({
       {masOcultas > 0 && <p className="chico">+{masOcultas} más</p>}
 
       <button className="boton grande" onClick={alOk}>
-        OK
+        {etiqueta}
       </button>
-      {!conFoto && <p className="chico pista">Decí «OK» o tocá el botón. Se cierra solo a los 5 minutos.</p>}
+      {!conFoto && etiqueta === 'OK' && <p className="chico pista">Decí «OK» o tocá el botón. Se cierra solo a los 5 minutos.</p>}
     </div>
   )
 }

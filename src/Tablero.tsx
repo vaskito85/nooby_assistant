@@ -114,22 +114,25 @@ export function Tablero({ botones, informe, alPulsar, cara, atras, cabecera, men
           ))}
         </div>
       </div>
-      {(paginas > 1 || mensaje) && (
+      {paginas > 1 && (
         <div className="tablero-pie">
-          {paginas > 1 && (
-            <span className="tablero-paginas">
-              <button className="pagina-btn" onClick={() => setPagina((p) => (p - 1 + paginas) % paginas)} aria-label="Página anterior">
-                ‹
-              </button>
-              {Array.from({ length: paginas }, (_, i) => (
-                <i key={i} className={i === pagina ? 'activa' : ''} />
-              ))}
-              <button className="pagina-btn" onClick={() => setPagina((p) => (p + 1) % paginas)} aria-label="Página siguiente">
-                ›
-              </button>
-            </span>
-          )}
-          {mensaje && <span className="tablero-mensaje">{mensaje}</span>}
+          <span className="tablero-paginas">
+            <button className="pagina-btn" onClick={() => setPagina((p) => (p - 1 + paginas) % paginas)} aria-label="Página anterior">
+              ‹
+            </button>
+            {Array.from({ length: paginas }, (_, i) => (
+              <i key={i} className={i === pagina ? 'activa' : ''} />
+            ))}
+            <button className="pagina-btn" onClick={() => setPagina((p) => (p + 1) % paginas)} aria-label="Página siguiente">
+              ›
+            </button>
+          </span>
+        </div>
+      )}
+      {/* El aviso corto flota arriba de los botones: no ocupa lugar, así nada se corre cuando aparece o se va. */}
+      {mensaje && (
+        <div className="tablero-mensaje" role="status">
+          {mensaje}
         </div>
       )}
     </div>

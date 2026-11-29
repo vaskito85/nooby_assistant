@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
-import { Cara, type Humor } from './Cara'
+import { Cara, type BateriaCelu, type Humor } from './Cara'
 import { ClimaAnimado } from './ClimaAnimado'
+import { EscenaNooby } from './EscenasNooby'
+import { elegirEscenaDescanso, escenaDelClima, type EscenaNooby as TipoEscenaNooby } from './lib/escenasNooby'
 import { Tablero } from './Tablero'
 import { VisorFoto } from './VisorFoto'
 import { PanelAviso } from './PanelAviso'
@@ -112,10 +114,21 @@ export function App() {
   fraseRef.current = fraseDe
   const decirRef = useRef<(t: string) => void>(() => {})
   const [pantalla, setPantalla] = useState<'tablero' | 'mixto' | 'descanso'>('tablero')
+  // Batería del celu: se muestra en la frente de la cara (el WebView de Android la informa).
+  const [bateria, setBateria] = useState<BateriaCelu | null>(null)
+  const bateriaAvisada = useRef(false)
   // Submenú abierto (por ejemplo Spotify): media pantalla con la cara (que baila si suena música) y media con sus botones.
   const [submenuId, setSubmenuId] = useState<string | null>(null)
+  // Escena de Nooby en el descanso: se cambia cada tanto (sin repetir) y de noche duerme.
+  const [escenaDescanso, setEscenaDescanso] = useState<TipoEscenaNooby>('pescar')
+  const climaDescanso = useRef<{ temp: number; codigo: number; en: number } | null>(null)
   const [musica, setMusica] = useState<{ estado: string; titulo: string; artista: string }>({ estado: 'ninguna', titulo: '', artista: '' })
   const submenu = submenuId ? (botones.find((b) => b.id === submenuId && b.tipo === 'submenu') ?? null) : null
+  const submenuIdRef = useRef<string | null>(null)
+  submenuIdRef.current = submenuId
+  const [cartel, setCartel] = useState('') // "♪ canción — artista" que flota un rato cuando cambia la canción
+  const cancionPrevia = useRef('')
+  const timerCartel = useRef<number | null>(null)
   const [mensajeTablero, setMensajeTablero] = useState('')
   const [confirmando, setConfirmando] = useState<BotonTablero | null>(null)
   const ultimoToque = useRef(Date.now())
@@ -272,6 +285,9 @@ export function App() {
     },
     [cortarAlarma],
   )
+
+  const lanzarAvisoRef = useRef(lanzarAviso)
+  lanzarAvisoRef.current = lanzarAviso
 
   const entendido = () => {
     cortarAlarma()
@@ -564,8 +580,9 @@ export function App() {
       const c = await pedirClima(lat, lon)
       setNota('')
       // El tiempo se muestra con un dibujo animado (sol, nubes, lluvia…) y los datos al costado, hasta el OK o 5 minutos.
-      abrirVista({ tipo: 'clima', clima: c, ciudad })
-      hablarSolo(frase(c, ciudad), opciones.forzarVoz)
+      const dicho = frase(c, ciudad)
+      abrirVista({ tipo: 'clima', clima: c, ciudad }, modoTablero ? duracionVoz(dicho) : undefined)
+      hablarSolo(dicho, opciones.forzarVoz)
     } catch (e) {
       const detalle = e instanceof Error ? `${e.name}: ${e.message}` : String(e)
       setNota(`No pude traer el clima (${detalle}).`)
@@ -574,6 +591,34 @@ export function App() {
 
   // Las notas chicas (errores, "Contador en cero"…) también se van solas a los 5 segundos. El estado de arriba ("Sin cámara") queda.
   // Tablero: se piden los botones al arrancar. Si no se toca el celu en un rato, queda la cara de fondo (un toque la saca).
+  useEffect(() => {
+    type Bateria = { level: number; charging: boolean; addEventListener: (e: string, f: () => void) => void; removeEventListener: (e: string, f: () => void) => void }
+    const nav = navigator as Navigator & { getBattery?: () => Promise<Bateria> }
+    if (!nav.getBattery) return
+    let limpiar = () => {}
+    void nav
+      .getBattery()
+      .then((b) => {
+        const leer = () => {
+          setBateria({ nivel: b.level, cargando: b.charging })
+          // Poca batería y sin cargar: avisa una vez (vuelve a avisar cuando se enchufó y se descargó de nuevo).
+          if (b.charging || b.level > 0.3) bateriaAvisada.current = false
+          else if (b.level <= 0.15 && !bateriaAvisada.current) {
+            bateriaAvisada.current = true
+            lanzarAvisoRef.current(fraseRef.current('bateria_baja', { nivel: Math.round(b.level * 100) }), 'suave', false)
+          }
+        }
+        leer()
+        b.addEventListener('levelchange', leer)
+        b.addEventListener('chargingchange', leer)
+        limpiar = () => {
+          b.removeEventListener('levelchange', leer)
+          b.removeEventListener('chargingchange', leer)
+        }
+      })
+      .catch(() => undefined)
+    return () => limpiar()
+  }, [])
   useEffect(() => {
     // La pronunciación vale para toda la voz: se aplica en audio.ts cada vez que cambia.
     configurarPronunciacion(pronunciacionEfectiva(frasesGuardadas))
@@ -586,24 +631,60 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modoTablero, fase])
   // Mientras hay un submenú abierto se le pregunta a la PC qué suena (para bailar y mostrar el título).
+  // Descanso: cada 45 segundos cambia la escena (de noche duerme). Se mira el clima una vez para que a veces toque la del clima.
   useEffect(() => {
-    if (!submenu) {
-      setMusica({ estado: 'ninguna', titulo: '', artista: '' })
-      return
-    }
+    if (!modoTablero || pantalla !== 'descanso') return
     let vivo = true
-    const traer = () =>
-      leerMusica()
-        .then((m) => vivo && setMusica(m))
+    const noche = () => ajustesRef.current.silencioActivo && enSilencio(new Date(), ajustesRef.current.silencioDesde, ajustesRef.current.silencioHasta)
+    const elegir = () =>
+      setEscenaDescanso((previa) =>
+        elegirEscenaDescanso({ noche: noche(), anterior: previa, clima: climaDescanso.current && Date.now() - climaDescanso.current.en < 3_600_000 ? climaDescanso.current : null }),
+      )
+    if (!climaDescanso.current || Date.now() - climaDescanso.current.en > 3_600_000) {
+      const { lat, lon } = ajustesRef.current
+      void pedirClima(lat, lon)
+        .then((c) => {
+          if (vivo) climaDescanso.current = { temp: c.temp, codigo: c.codigo, en: Date.now() }
+        })
         .catch(() => undefined)
-    void traer()
-    const id = window.setInterval(traer, 2000)
+    }
+    elegir()
+    const id = window.setInterval(elegir, 45_000)
     return () => {
       vivo = false
       window.clearInterval(id)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submenuId])
+  }, [modoTablero, pantalla])
+
+  // Se consulta siempre (cada 4 s; 2 s en el submenú). Si cambia la canción fuera del submenú aparece un cartel un ratito.
+  useEffect(() => {
+    if (!modoTablero || fase !== 'activo') return
+    let vivo = true
+    const traer = () => {
+      if (document.hidden) return
+      leerMusica()
+        .then((m) => {
+          if (!vivo) return
+          setMusica(m)
+          const clave = m.estado === 'playing' && m.titulo ? m.titulo + '|' + m.artista : ''
+          if (clave && clave !== cancionPrevia.current && cancionPrevia.current && !submenuIdRef.current) {
+            setCartel('♪ ' + m.titulo + (m.artista ? ' — ' + m.artista : ''))
+            if (timerCartel.current) window.clearTimeout(timerCartel.current)
+            timerCartel.current = window.setTimeout(() => setCartel(''), 5200)
+          }
+          if (clave) cancionPrevia.current = clave
+        })
+        .catch(() => undefined)
+    }
+    void traer()
+    const id = window.setInterval(traer, submenuId ? 2000 : 4000)
+    return () => {
+      vivo = false
+      window.clearInterval(id)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modoTablero, fase, submenuId])
   useEffect(() => {
     if (!modoTablero) return
     const id = window.setInterval(() => {
@@ -910,14 +991,16 @@ export function App() {
   const soltarPedido = (v: Vista | null) => {
     if (v?.tipo === 'foto') void cancelarPedidoFoto(v.nombre).catch(() => {})
   }
-  const abrirVista = (v: Vista) => {
+  /** Cuánto dura lo que se dice en voz alta + un respiro (para cerrar la vista cuando termina el mensaje). */
+  const duracionVoz = (t: string) => Math.max(4000, t.length * 75) + 2500
+  const abrirVista = (v: Vista, cierreMs = AVISO_IMPRESORA_MS) => {
     soltarPedido(vistaRef.current)
     setVista(v)
     if (timerVista.current) window.clearTimeout(timerVista.current)
     timerVista.current = window.setTimeout(() => {
       soltarPedido(vistaRef.current)
       setVista(null)
-    }, AVISO_IMPRESORA_MS)
+    }, cierreMs)
   }
   const cerrarVista = () => {
     soltarPedido(vistaRef.current)
@@ -970,7 +1053,8 @@ export function App() {
         if (vigente) {
           // Con datos frescos: la impresora dibujada en lugar de la cara y una tarjeta por impresora al costado.
           setInforme(d)
-          abrirVista({ tipo: 'impresoras', informe: d })
+          // En el tablero la vista se cierra sola cuando termina el mensaje (y queda el botón Volver).
+          abrirVista({ tipo: 'impresoras', informe: d }, modoTablero ? duracionVoz(texto) : undefined)
           hablarSolo(texto, true)
         } else {
           responder(texto) // sin datos (o viejos) no hay nada que dibujar: solo lo dice
@@ -1451,8 +1535,8 @@ export function App() {
       ? 'alerta'
       : enojado
         ? 'enojado'
-        : modoTablero && submenu && !aviso && !vista && musica.estado === 'playing'
-          ? 'baile'
+        : modoTablero && !aviso && !vista && musica.estado === 'playing' && (submenu || pantalla === 'descanso')
+          ? 'baile' // si suena música, Nooby baila (en el submenú de música y en la cara de fondo)
           : modoTablero && pantalla === 'descanso' && ajustes.silencioActivo && enSilencio(new Date(), ajustes.silencioDesde, ajustes.silencioHasta)
             ? 'dormido' // de noche, la cara de fondo duerme
             : hablando
@@ -1520,7 +1604,12 @@ export function App() {
         ) : enTablero && pantalla === 'descanso' && !submenu ? (
           // Descanso: la cara de fondo (acá van las animaciones).
           <section className="lado-descanso">
-            <Cara humor={humor} alTocar={alTocarCara} />
+            {humor === 'baile' || humor === 'dormido' ? (
+              // Si suena música baila la cara; de noche duerme la escena (con luna y estrellas)
+              humor === 'baile' ? <Cara humor={humor} alTocar={alTocarCara} bateria={bateria} /> : <EscenaNooby escena="dormir" />
+            ) : (
+              <EscenaNooby escena={escenaDescanso} />
+            )}
           </section>
         ) : (
         <>
@@ -1543,10 +1632,15 @@ export function App() {
             ) : vista?.tipo === 'foto' ? (
               <VisorFoto key={vista.desde} url={fotoVista?.url} nombre={vista.nombre} />
             ) : vista?.tipo === 'clima' ? (
-              <ClimaAnimado escena={escenaClima(vista.clima.codigo, vista.clima.esDia)} />
+              modoTablero ? (
+                // En el tablero: Nooby en la playa (más de 30°), paseando (hasta 30°) o con paraguas (si llueve).
+                <EscenaNooby escena={escenaDelClima(vista.clima.temp, vista.clima.codigo)} dia={vista.clima.esDia} />
+              ) : (
+                <ClimaAnimado escena={escenaClima(vista.clima.codigo, vista.clima.esDia)} />
+              )
             ) : (
               <>
-                <Cara humor={humor} alTocar={alTocarCara} />
+                <Cara humor={humor} alTocar={alTocarCara} bateria={bateria} />
                 <Pensamiento visible={pensando} ok={enlaceOk} />
               </>
             )}
@@ -1626,9 +1720,9 @@ export function App() {
                     alOk={cerrarVista}
                   />
                 ) : vista.tipo === 'impresoras' ? (
-                  <PanelImpresora texto="Estado de las impresoras" estado={estadoVista} informe={vista.informe} alOk={cerrarVista} />
+                  <PanelImpresora texto="Estado de las impresoras" estado={estadoVista} informe={vista.informe} alOk={cerrarVista} etiqueta={modoTablero ? 'Volver' : 'OK'} />
                 ) : (
-                  <PanelClima ciudad={vista.ciudad} clima={vista.clima} alOk={cerrarVista} />
+                  <PanelClima ciudad={vista.ciudad} clima={vista.clima} alOk={cerrarVista} etiqueta={modoTablero ? 'Volver' : 'OK'} />
                 )
               ) : entrenando ? (
                 <div className="nota escuchando">
@@ -1665,6 +1759,12 @@ export function App() {
           </section>
         </>
         )
+      )}
+
+      {cartel && (
+        <div key={cartel} className="cartel-musica" role="status">
+          {cartel}
+        </div>
       )}
 
       {confirmando && (

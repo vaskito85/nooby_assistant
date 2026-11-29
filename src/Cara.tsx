@@ -10,7 +10,13 @@ export type { Humor } from './lib/rostro'
  * (parpadeo, humor, boca que sigue las letras) y los ojos siguen a la persona con --gx/--gy (ver mirada.ts).
  * audio.ts avisa con el evento "nooby-habla" qué texto se va a decir para que la boca lo acompañe.
  */
-export function Cara({ humor, alTocar }: { humor: Humor; alTocar?: () => void }) {
+export interface BateriaCelu {
+  /** 0 a 1. */
+  nivel: number
+  cargando: boolean
+}
+
+export function Cara({ humor, alTocar, bateria }: { humor: Humor; alTocar?: () => void; bateria?: BateriaCelu | null }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
   const svg = useRef<SVGSVGElement>(null)
   const vivo = useRef<RostroVivo | null>(null)
@@ -53,6 +59,27 @@ export function Cara({ humor, alTocar }: { humor: Humor; alTocar?: () => void })
         {/* la placa de la cara */}
         <rect className="placa-aro" x="6" y="6" width="488" height="388" rx="176" />
         <rect className="placa" x="14" y="14" width="472" height="372" rx="170" />
+
+        {/* La batería del celu, en la frente de Nooby (no se inclina ni rebota con los gestos). */}
+        {bateria && (
+          <g className="bateria" role="img" aria-label={'Batería ' + Math.round(bateria.nivel * 100) + ' por ciento' + (bateria.cargando ? ', cargando' : '')} transform="translate(206 22)">
+            <rect className="bat-cuerpo" x="0" y="0" width="76" height="28" rx="7" />
+            <rect className="bat-punta" x="78" y="9" width="5" height="10" rx="2" />
+            <rect
+              className="bat-nivel"
+              x="3"
+              y="3"
+              width={Math.max(4, 70 * Math.min(1, Math.max(0, bateria.nivel)))}
+              height="22"
+              rx="5"
+              style={{ fill: bateria.nivel > 0.4 ? 'var(--ok)' : bateria.nivel > 0.2 ? '#fbbf24' : 'var(--alerta)' }}
+            />
+            <text className="bat-texto" x={bateria.cargando ? 30 : 38} y="15" textAnchor="middle" dominantBaseline="central">
+              {Math.round(bateria.nivel * 100)}%
+            </text>
+            {bateria.cargando && <path className="bat-rayo" d="M60 5 L52 15 H58 L55 24 L65 12 H59 Z" />}
+          </g>
+        )}
 
         <g data-parte="rasgos">
           <g data-parte="mejillas" className="mejillas">

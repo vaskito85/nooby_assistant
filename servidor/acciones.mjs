@@ -24,9 +24,17 @@ const hijosSpotify = [
   { id: 'sp_ant', tipo: 'medio', nombre: 'Anterior', icono: '⏮️', tecla: 'anterior' },
   { id: 'sp_pp', tipo: 'medio', nombre: 'Play / pausa', icono: '⏯️', tecla: 'playpause' },
   { id: 'sp_sig', tipo: 'medio', nombre: 'Siguiente', icono: '⏭️', tecla: 'siguiente' },
-  { id: 'sp_vm', tipo: 'medio', nombre: 'Volumen −', icono: '🔉', tecla: 'vol_menos' },
-  { id: 'sp_vp', tipo: 'medio', nombre: 'Volumen +', icono: '🔊', tecla: 'vol_mas' },
-  { id: 'sp_mute', tipo: 'medio', nombre: 'Silencio', icono: '🔇', tecla: 'silencio' },
+]
+
+/** Controles PC: el sonido (volumen, silencio) y el sistema (bloquear, apagar pantalla, suspender, apagar). Suspender y apagar piden confirmar. */
+const hijosControlesPc = [
+  { id: 'vol_menos', tipo: 'medio', nombre: 'Volumen −', icono: '🔉', tecla: 'vol_menos' },
+  { id: 'vol_mas', tipo: 'medio', nombre: 'Volumen +', icono: '🔊', tecla: 'vol_mas' },
+  { id: 'silencio', tipo: 'medio', nombre: 'Silencio', icono: '🔇', tecla: 'silencio' },
+  { id: 'bloquear', tipo: 'sistema', nombre: 'Bloquear PC', icono: '🔒', accion: 'bloquear' },
+  { id: 'pantalla', tipo: 'sistema', nombre: 'Apagar pantalla', icono: '🖥️', accion: 'pantalla_off' },
+  { id: 'suspender', tipo: 'sistema', nombre: 'Suspender', icono: '🌙', accion: 'suspender' },
+  { id: 'apagar', tipo: 'sistema', nombre: 'Apagar PC', icono: '⏻', accion: 'apagar' },
 ]
 
 export const BOTONES_DE_FABRICA = [
@@ -56,10 +64,7 @@ export const BOTONES_DE_FABRICA = [
   { id: 'clima', tipo: 'clima', nombre: 'Clima', icono: '🌦️' },
   { id: 'temp5', tipo: 'temporizador', nombre: '5 min', icono: '⏱️', minutos: 5 },
   { id: 'temp25', tipo: 'temporizador', nombre: 'Pomodoro 25', icono: '🍅', minutos: 25 },
-  { id: 'bloquear', tipo: 'sistema', nombre: 'Bloquear PC', icono: '🔒', accion: 'bloquear' },
-  { id: 'pantalla', tipo: 'sistema', nombre: 'Apagar pantalla', icono: '🖥️', accion: 'pantalla_off' },
-  { id: 'suspender', tipo: 'sistema', nombre: 'Suspender', icono: '🌙', accion: 'suspender' },
-  { id: 'apagar', tipo: 'sistema', nombre: 'Apagar PC', icono: '⏻', accion: 'apagar' },
+  { id: 'controles', tipo: 'submenu', nombre: 'Controles PC', icono: '🖥️', hijos: hijosControlesPc },
 ]
 
 const sinControl = (s) => !/[\u0000-\u001f\u007f]/.test(s)

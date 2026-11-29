@@ -1749,3 +1749,110 @@ select.pn-input {
   font: inherit;
   line-height: 1.4;
 }
+
+/* aviso corto del tablero: flota (no empuja los botones) */
+.tablero {
+  position: relative;
+}
+.tablero-mensaje {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 3;
+  max-width: 92%;
+  margin: 0;
+  padding: 6px 16px;
+  transform: translateX(-50%);
+  background: rgba(11, 18, 36, 0.94);
+  border: 1px solid var(--ojo);
+  border-radius: 999px;
+  color: var(--ojo);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* batería en la frente de la cara */
+.cara .bat-cuerpo {
+  fill: #0b1224;
+  stroke: var(--suave);
+  stroke-width: 3;
+}
+.cara .bat-punta {
+  fill: var(--suave);
+}
+.cara .bat-texto {
+  fill: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  stroke: #0b1224;
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+.cara .bat-rayo {
+  fill: #fde047;
+  stroke: #0b1224;
+  stroke-width: 1.5px;
+}
+
+/* cartel flotante: qué canción pasó */
+.cartel-musica {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 40;
+  max-width: 90vw;
+  padding: 8px 18px;
+  transform: translateX(-50%);
+  background: rgba(17, 26, 46, 0.96);
+  border: 1px solid var(--ojo);
+  border-radius: 999px;
+  color: var(--texto);
+  font-size: clamp(0.85rem, 2.6vmin, 1.15rem);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  animation: cartel 5s ease-in-out forwards;
+}
+@keyframes cartel {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -14px);
+  }
+  8%,
+  88% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -14px);
+  }
+}
+
+/* escenas de Nooby con cuerpo (clima y descanso): mismo cuadro que la cara */
+.escena-nooby {
+  position: relative;
+  width: min(82%, 72vmin);
+  aspect-ratio: 1 / 0.8;
+}
+.escena-nooby svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.lado-descanso .escena-nooby {
+  width: min(88%, 92vmin);
+  animation: entra-escena 1.2s ease-out;
+}
+@keyframes entra-escena {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

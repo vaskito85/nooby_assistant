@@ -5,6 +5,7 @@
 export type EventoFrase =
   | 'sentado'
   | 'agua'
+  | 'bateria_baja'
   | 'temporizador'
   | 'temporizador_etiqueta'
   | 'recordatorio'
@@ -98,6 +99,13 @@ export const EVENTOS: Record<EventoFrase, DefinicionFrase> = {
     ejemplo: { minutos: '60', nombre: 'Ger' },
     frases: ['Llevás {minutos} minutos sentado. Levantate un ratito.', '{nombre}, ya van {minutos} minutos sentado. Estirá un poco las piernas.'],
   },
+  bateria_baja: {
+    titulo: 'Al celu le queda poca batería',
+    cuando: 'Cuando la batería baja del 15 % y no está enchufado.',
+    variables: ['nivel'],
+    ejemplo: { nivel: '14' },
+    frases: ['Me queda poca batería, un {nivel} por ciento. Enchufame, por favor.'],
+  },
   agua: {
     titulo: 'Tomá agua',
     cuando: 'Cada tanto, según lo que elegiste en Ajustes.',
@@ -119,6 +127,7 @@ export const EVENTOS_ORDEN: EventoFrase[] = [
   'tarea',
   'sentado',
   'agua',
+  'bateria_baja',
 ]
 
 /** Lo que guarda la PC: solo lo que cambiaste (las frases que no tocaste siguen siendo las de fábrica). */
