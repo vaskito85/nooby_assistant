@@ -1,3 +1,5 @@
+import { horaValida } from './silencio'
+
 // Ajustes. Se editan en el PANEL (en tu PC) y el celu solo los recibe por ntfy.
 // Nada de esto contiene secretos salvo el `tema`, que se comparte con el celu por link.
 
@@ -20,6 +22,12 @@ export interface Ajustes {
   modo: 'tablero' | 'asistente'
   /** Minutos sin tocar el celu para que quede la cara de fondo con animaciones (0 = nunca). */
   descansoMin: number
+  /** Silencio nocturno: los avisos se ven pero no suenan ni hablan (los temporizadores y recordatorios sí). */
+  silencioActivo: boolean
+  silencioDesde: string
+  silencioHasta: string
+  /** Si es true, los errores de las impresoras suenan igual en silencio. */
+  silencioErrores: boolean
   /** Cómo te llama ("Sí, Ger"). */
   nombre: string
   /** Cómo se llama la frase para despertarlo (solo para mostrarla al entrenar). */
@@ -45,6 +53,10 @@ export const porDefecto: Ajustes = {
   voz: true,
   modo: 'tablero',
   descansoMin: 10,
+  silencioActivo: true,
+  silencioDesde: '23:00',
+  silencioHasta: '07:00',
+  silencioErrores: false,
   nombre: 'Ger',
   fraseLlamado: 'che nooby',
   llamadas: [],
@@ -95,6 +107,10 @@ export function aRemota(a: Ajustes): ConfigRemota {
     voz: a.voz,
     modo: a.modo,
     descansoMin: a.descansoMin,
+    silencioActivo: a.silencioActivo,
+    silencioDesde: a.silencioDesde,
+    silencioHasta: a.silencioHasta,
+    silencioErrores: a.silencioErrores,
     nombre: a.nombre,
     fraseLlamado: a.fraseLlamado,
     llamadas: a.llamadas,
@@ -143,6 +159,10 @@ export function aplicarRemota(actual: Ajustes, crudo: unknown): Ajustes {
     voz: typeof c.voz === 'boolean' ? c.voz : actual.voz,
     modo: c.modo === 'tablero' || c.modo === 'asistente' ? c.modo : actual.modo,
     descansoMin: num(c.descansoMin, 0, 240, actual.descansoMin),
+    silencioActivo: typeof c.silencioActivo === 'boolean' ? c.silencioActivo : actual.silencioActivo,
+    silencioDesde: horaValida(c.silencioDesde, actual.silencioDesde),
+    silencioHasta: horaValida(c.silencioHasta, actual.silencioHasta),
+    silencioErrores: typeof c.silencioErrores === 'boolean' ? c.silencioErrores : actual.silencioErrores,
     nombre: typeof c.nombre === 'string' && c.nombre.trim() && c.nombre.length <= 30 ? c.nombre.trim() : actual.nombre,
     fraseLlamado: limpiarFrase(c.fraseLlamado, actual.fraseLlamado),
     llamadas: Array.isArray(c.llamadas) ? limpiarLlamadas(c.llamadas) : actual.llamadas,

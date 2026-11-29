@@ -1,3 +1,4 @@
+import { PRONUNCIACION_POR_DEFECTO, pronunciar, type Pronunciacion } from './frases'
 // Sonido y voz. Los navegadores exigen un toque del usuario antes de dejar sonar: ver desbloquear().
 
 let ctx: AudioContext | null = null
@@ -56,7 +57,14 @@ export function callar() {
   if ('speechSynthesis' in window) speechSynthesis.cancel()
 }
 
-export function hablar(texto: string) {
+// Cómo se pronuncian las palabras raras (H2C → "hache dos ce"). El panel puede cambiarlo; App.tsx lo carga al arrancar.
+let diccionario: Pronunciacion[] = PRONUNCIACION_POR_DEFECTO
+export function configurarPronunciacion(d: Pronunciacion[]) {
+  diccionario = d
+}
+
+export function hablar(textoOriginal: string) {
+  const texto = pronunciar(textoOriginal, diccionario)
   // La cara mueve la boca siguiendo las letras de lo que se va a decir.
   window.dispatchEvent(new CustomEvent('nooby-habla', { detail: texto }))
   if (window.NoobyNativo) {

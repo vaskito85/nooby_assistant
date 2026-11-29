@@ -18,13 +18,15 @@ import { describirImpresoras, elegirImpresora, INFORME_VIGENTE_MS, inferirEstado
 import { comentarioPorMovimiento, FRASE_HOLA_DE_NUEVO, FRASE_YA_TE_VAS } from './lib/comentarios'
 import { Mirada } from './lib/mirada'
 import { quitarEco } from './lib/eco'
+import { enSilencio } from './lib/silencio'
+import { elegirFrase, frasesDe, pronunciacionEfectiva, rellenar, type EventoFrase, type FrasesGuardadas } from './lib/frases'
 import { entenderLista, nombreHablado } from './lib/listas'
 import { detectarLlamado, esConfirmacion, extraerNota, interpretar, normalizar, type Orden } from './lib/voz'
-import { callar, desbloquear, hablar, sonar, type Sonido } from './lib/audio'
+import { callar, configurarPronunciacion, desbloquear, hablar, sonar, type Sonido } from './lib/audio'
 import { frase, pedirClima, type Clima } from './lib/clima'
 import { escenaClima } from './lib/escenas'
 import { aplicarRemota, cargarAjustes, guardarAjustes, limpiarLlamadas, temaConfig, type Ajustes } from './lib/config'
-import { type BotonTablero, ejecutarBoton, leerMusica, leerTablero, accionLista, leerListas, guardarBitacora, quitarUltimasBitacora, charlarIA, transcribirAudio, conectarLocal, estadoLocal, cancelarAgendaServidor, cancelarPedidoFoto, crearAgenda, guardarConfigLocal, leerAgenda, leerImpresoras, pedirFoto, urlFoto, type AgendaItem } from './lib/canalLocal'
+import { type BotonTablero, ejecutarBoton, leerFrases, leerMusica, leerTablero, accionLista, leerListas, guardarBitacora, quitarUltimasBitacora, charlarIA, transcribirAudio, conectarLocal, estadoLocal, cancelarAgendaServidor, cancelarPedidoFoto, crearAgenda, guardarConfigLocal, leerAgenda, leerImpresoras, pedirFoto, urlFoto, type AgendaItem } from './lib/canalLocal'
 import { conectarNtfy } from './lib/ntfy'
 import { Presencia } from './lib/presencia'
 import { Sentado } from './lib/sentado'
@@ -95,6 +97,20 @@ export function App() {
   const [fase, setFase] = useState<'inicio' | 'activo'>('inicio')
   // Modo tablero: botones (los arma el panel de la PC) y tres pantallas: solo botones, mitad cara y mitad botones, y la cara de fondo.
   const [botones, setBotones] = useState<BotonTablero[]>([])
+  // Frases propias de los avisos y pronunciación (se editan en el panel). Lo que no se cambió usa las de fábrica.
+  const [frasesGuardadas, setFrasesGuardadas] = useState<FrasesGuardadas | null>(null)
+  const frasesRef = useRef<FrasesGuardadas | null>(null)
+  frasesRef.current = frasesGuardadas
+  const ultimaFrase = useRef<Partial<Record<EventoFrase, number>>>({})
+  /** La frase de un aviso: una de las tuyas (o de fábrica) con los huecos rellenos; si hay varias se alternan. */
+  const fraseDe = (evento: EventoFrase, vars: Record<string, string | number | undefined>) => {
+    const r = elegirFrase(frasesDe(evento, frasesRef.current), ultimaFrase.current[evento] ?? -1)
+    ultimaFrase.current[evento] = r.indice
+    return rellenar(r.texto, vars)
+  }
+  const fraseRef = useRef(fraseDe)
+  fraseRef.current = fraseDe
+  const decirRef = useRef<(t: string) => void>(() => {})
   const [pantalla, setPantalla] = useState<'tablero' | 'mixto' | 'descanso'>('tablero')
   // Submenú abierto (por ejemplo Spotify): media pantalla con la cara (que baila si suena música) y media con sus botones.
   const [submenuId, setSubmenuId] = useState<string | null>(null)
@@ -219,10 +235,15 @@ export function App() {
     ) => {
       cortarAlarma()
       setAviso({ texto, sonido, estado: opciones.estado, impresora: opciones.impresora, tipo: opciones.tipo, en: Date.now() })
-      const habla = opciones.forzarVoz || ajustesRef.current.voz
+      // Silencio nocturno: el aviso se ve en la pantalla pero no suena ni habla. Lo que pediste vos (temporizadores, recordatorios, tareas)
+      // sigue sonando, y los errores de las impresoras también si lo dejaste elegido.
+      const aj = ajustesRef.current
+      const enHorarioSilencio = aj.silencioActivo && enSilencio(new Date(), aj.silencioDesde, aj.silencioHasta)
+      const silenciar = enHorarioSilencio && opciones.tipo !== 'temporizador' && opciones.tipo !== 'recordatorio' && !(opciones.estado === 'error' && aj.silencioErrores)
+      const habla = !silenciar && (opciones.forzarVoz || ajustesRef.current.voz)
       // Solo la alarma de la impresión suena como alarma. Todo lo demás se dice en voz alta, sin "ding" antes;
       // si la voz está apagada, suena la campanita para que el aviso no pase en silencio.
-      if (sonido === 'alarma' || !habla) sonar(sonido)
+      if (!silenciar && (sonido === 'alarma' || !habla)) sonar(sonido)
       if (habla) {
         setHablando(true)
         hablar(texto)
@@ -241,7 +262,7 @@ export function App() {
           setAviso((a) => (a?.texto === texto ? null : a))
         }, cierre)
       }
-      if (insistir) {
+      if (insistir && !silenciar) {
         let veces = 0
         alarma.current = window.setInterval(() => {
           sonar(sonido)
@@ -384,9 +405,9 @@ export function App() {
       setAusenteLargo(!s.presente && ultimaVista.current > 0 && ahora - ultimaVista.current > 30_000)
 
       if (s.avisar) {
-        lanzarAviso(`Llevás ${minutos(s.sentadoMs)} minutos sentado. Levantate un ratito.`, 'suave', false)
+        lanzarAviso(fraseRef.current('sentado', { minutos: minutos(s.sentadoMs), nombre: ajustesRef.current.nombre }), 'suave', false)
       } else if (a.avisar && ajustesRef.current.aguaMin > 0) {
-        lanzarAviso('Che, tomá un poco de agua.', 'suave', false)
+        lanzarAviso(fraseRef.current('agua', { nombre: ajustesRef.current.nombre }), 'suave', false)
       }
     }, PERIODO_CAMARA_MS)
     return () => window.clearInterval(id)
@@ -446,7 +467,10 @@ export function App() {
     return conectarLocal({
       alAviso: (a) => {
         // Aviso de la impresora: la cara pasa a ser una impresora y la info queda al costado hasta el OK o 5 minutos.
-        lanzarAviso(a.texto, 'alarma', true, { estado: a.estado, impresora: a.impresora })
+        const evento = a.estado === 'terminada' || a.estado === 'error' || a.estado === 'pausa' || a.estado === 'imprimiendo' ? (`impresora_${a.estado}` as EventoFrase) : null
+        // Si el agente dice qué pasó, se usa tu frase (con el nombre de la impresora); si no, el texto tal cual.
+        const texto = evento ? fraseRef.current(evento, { impresora: a.impresora ?? 'impresora', texto: a.texto }) : a.texto
+        lanzarAviso(texto, 'alarma', true, { estado: a.estado, impresora: a.impresora })
         void leerImpresoras()
           .then(setInforme)
           .catch(() => {})
@@ -464,16 +488,21 @@ export function App() {
       alImpresoras: setInforme,
       alAgenda: (it) => {
         // Venció un temporizador o un recordatorio: suena la alarma y la cara lo muestra hasta el OK (o 5 minutos).
+        const duracion = it.duracionMs ? minutosHablados(it.duracionMs) : ''
         const texto =
           it.tipo === 'temporizador'
-            ? `Terminó el temporizador${it.texto ? ` de ${it.texto}` : it.duracionMs ? ` de ${minutosHablados(it.duracionMs)}` : ''}.`
+            ? it.texto
+              ? fraseRef.current('temporizador_etiqueta', { etiqueta: it.texto, duracion })
+              : fraseRef.current('temporizador', { duracion })
             : it.texto
-              ? `Recordatorio: ${it.texto}.`
-              : 'Te aviso: ya es la hora.'
+              ? fraseRef.current(it.origen === 'tarea' ? 'tarea' : 'recordatorio', { texto: it.texto })
+              : fraseRef.current('recordatorio_vacio', {})
         lanzarAviso(texto, 'alarma', true, { tipo: it.tipo })
         void refrescarAgenda()
       },
       alTablero: () => void cargarBotones(),
+      alFrases: setFrasesGuardadas,
+      alDecir: (t) => decirRef.current(t),
       alFoto: (f) =>
         setFotos((previas) =>
           [
@@ -546,6 +575,13 @@ export function App() {
   // Las notas chicas (errores, "Contador en cero"…) también se van solas a los 5 segundos. El estado de arriba ("Sin cámara") queda.
   // Tablero: se piden los botones al arrancar. Si no se toca el celu en un rato, queda la cara de fondo (un toque la saca).
   useEffect(() => {
+    // La pronunciación vale para toda la voz: se aplica en audio.ts cada vez que cambia.
+    configurarPronunciacion(pronunciacionEfectiva(frasesGuardadas))
+  }, [frasesGuardadas])
+  useEffect(() => {
+    if (fase === 'activo') void leerFrases().then(setFrasesGuardadas).catch(() => undefined)
+  }, [fase])
+  useEffect(() => {
     if (modoTablero) void cargarBotones()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modoTablero, fase])
@@ -612,6 +648,7 @@ export function App() {
   // Historial corto de la conversación (lo que dijiste y lo que contestó Nooby) para que la IA entienda "y mañana?".
   const historial = useRef<{ rol: 'yo' | 'nooby'; texto: string; en: number }[]>([])
   const anotar = (rol: 'yo' | 'nooby', texto: string) => {
+    if (ajustesRef.current.modo === 'tablero') return // el tablero no es una charla: no hay nada que guardar en la bitácora
     const ahora = Date.now()
     if (historial.current.length > 0 && ahora - historial.current[historial.current.length - 1].en > HISTORIAL_VIDA_MS) historial.current = []
     historial.current = [...historial.current, { rol, texto, en: ahora }].slice(-HISTORIAL_MAX)
@@ -914,6 +951,7 @@ export function App() {
     }
   }
   /** Dice algo en voz alta sin mostrar burbuja (la info ya está en la vista). */
+  decirRef.current = (t: string) => hablarSolo(t, true)
   const hablarSolo = (texto: string, forzar = false) => {
     ultimaRespuesta.current = texto
     anotar('nooby', texto) // clima, impresoras…: también quedan en la bitácora y la IA sabe qué se contestó
@@ -971,6 +1009,8 @@ export function App() {
           avisarTablero('Temporizador de ' + (b.minutos ?? 5) + ' min')
         })
         .catch(() => avisarTablero('No pude poner el temporizador'))
+    } else if (b.tipo === 'escena') {
+      mandarBoton(b)
     } else if (b.tipo === 'submenu') {
       setSubmenuId(b.id)
       if (b.destino) mandarBoton(b) // entrar abre la app (Spotify)
@@ -1413,7 +1453,9 @@ export function App() {
         ? 'enojado'
         : modoTablero && submenu && !aviso && !vista && musica.estado === 'playing'
           ? 'baile'
-          : hablando
+          : modoTablero && pantalla === 'descanso' && ajustes.silencioActivo && enSilencio(new Date(), ajustes.silencioDesde, ajustes.silencioHasta)
+            ? 'dormido' // de noche, la cara de fondo duerme
+            : hablando
           ? 'hablando'
           : gesto
             ? gesto

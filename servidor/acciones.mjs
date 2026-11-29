@@ -10,11 +10,14 @@ export const ACCIONES_SISTEMA = ['bloquear', 'pantalla_off', 'suspender', 'apaga
 /** Estas dos piden confirmar antes (en el celu). */
 export const CON_CONFIRMACION = new Set(['suspender', 'apagar'])
 /** Tipos que ejecuta la PC; los demás ("impresoras", "clima", "temporizador") los resuelve el celu. Un submenú abre su app (si tiene destino). */
-export const TIPOS_PC = ['abrir', 'medio', 'sistema', 'submenu']
+export const TIPOS_PC = ['abrir', 'medio', 'sistema', 'submenu', 'escena']
 export const TIPOS = [...TIPOS_PC, 'impresoras', 'clima', 'temporizador']
 
 const MAX_BOTONES = 40
 const MAX_HIJOS = 16
+const MAX_PASOS = 12
+/** Una escena puede abrir, tocar teclas, poner un temporizador, decir algo, bloquear o apagar la pantalla. Suspender y apagar solo con su botón (que pide confirmar). */
+export const TIPOS_PASO = ['abrir', 'medio', 'sistema', 'temporizador', 'decir']
 
 /** Spotify: un submenú con sus controles (se muestran en media pantalla, con Nooby bailando mientras suena). */
 const hijosSpotify = [
@@ -29,6 +32,26 @@ const hijosSpotify = [
 export const BOTONES_DE_FABRICA = [
   { id: 'impresoras', tipo: 'impresoras', nombre: 'Impresoras', icono: '🖨️' },
   { id: 'spotify', tipo: 'submenu', nombre: 'Spotify', icono: '🎵', destino: 'spotify:', hijos: hijosSpotify },
+  {
+    id: 'trabajar',
+    tipo: 'escena',
+    nombre: 'A trabajar',
+    icono: '💼',
+    pasos: [
+      { tipo: 'decir', texto: 'Dale, a trabajar. Pomodoro de 25 minutos.' },
+      { tipo: 'temporizador', minutos: 25 },
+    ],
+  },
+  {
+    id: 'fin',
+    tipo: 'escena',
+    nombre: 'Fin de jornada',
+    icono: '🌇',
+    pasos: [
+      { tipo: 'decir', texto: 'Listo por hoy. Bloqueo la PC. Hasta mañana.' },
+      { tipo: 'sistema', accion: 'bloquear' },
+    ],
+  },
   { id: 'calc', tipo: 'abrir', nombre: 'Calculadora', icono: '🧮', destino: 'calc.exe' },
   { id: 'clima', tipo: 'clima', nombre: 'Clima', icono: '🌦️' },
   { id: 'temp5', tipo: 'temporizador', nombre: '5 min', icono: '⏱️', minutos: 5 },
@@ -45,6 +68,24 @@ const texto = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim()
 /** Valida el destino de "abrir": un programa, una página o una carpeta (sin comillas ni caracteres de control). */
 function destinoValido(d) {
   return typeof d === 'string' && d.trim().length > 0 && d.trim().length <= 260 && sinControl(d) && !d.includes('"')
+}
+
+/** Un paso de una escena: sin nombre ni ícono (se ve en la lista del panel). */
+function limpiarPaso(p) {
+  if (typeof p !== 'object' || p === null || !TIPOS_PASO.includes(p.tipo)) return { error: 'paso inválido en una escena' }
+  if (p.tipo === 'abrir') return destinoValido(p.destino) ? { tipo: 'abrir', destino: p.destino.trim() } : { error: 'destino inválido en un paso de escena' }
+  if (p.tipo === 'medio') return p.tecla in TECLAS ? { tipo: 'medio', tecla: p.tecla } : { error: 'tecla inválida en un paso de escena' }
+  if (p.tipo === 'sistema') {
+    if (!ACCIONES_SISTEMA.includes(p.accion)) return { error: 'acción inválida en un paso de escena' }
+    if (CON_CONFIRMACION.has(p.accion)) return { error: 'una escena no puede suspender ni apagar la PC: usá el botón, que pide confirmar' }
+    return { tipo: 'sistema', accion: p.accion }
+  }
+  if (p.tipo === 'temporizador') {
+    const minutos = Number(p.minutos)
+    return Number.isInteger(minutos) && minutos >= 1 && minutos <= 600 ? { tipo: 'temporizador', minutos } : { error: 'los minutos van de 1 a 600 en un paso de escena' }
+  }
+  const t = texto(p.texto, 200)
+  return t ? { tipo: 'decir', texto: t } : { error: 'falta la frase en un paso de escena' }
 }
 
 /** Valida un botón que viene de afuera (el panel). Devuelve el botón limpio o { error }. `anidado`: dentro de un submenú (no puede haber otro). */
@@ -72,6 +113,18 @@ function limpiarBoton(b, anidado = false) {
     const minutos = Number(b.minutos)
     if (!Number.isInteger(minutos) || minutos < 1 || minutos > 600) return { error: 'los minutos van de 1 a 600 en "' + nombre + '"' }
     return { ...base, minutos }
+  }
+  if (b.tipo === 'escena') {
+    if (anidado) return { error: 'no se puede poner una escena dentro de un submenú ("' + nombre + '")' }
+    if (!Array.isArray(b.pasos) || b.pasos.length === 0) return { error: 'la escena "' + nombre + '" necesita al menos un paso' }
+    if (b.pasos.length > MAX_PASOS) return { error: 'la escena "' + nombre + '" tiene demasiados pasos (máximo ' + MAX_PASOS + ')' }
+    const pasos = []
+    for (const p of b.pasos) {
+      const l = limpiarPaso(p)
+      if (l.error) return l
+      pasos.push(l)
+    }
+    return { ...base, pasos }
   }
   if (b.tipo === 'submenu') {
     if (anidado) return { error: 'no se puede poner un submenú dentro de otro ("' + nombre + '")' }

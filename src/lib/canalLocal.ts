@@ -1,3 +1,4 @@
+import { limpiarGuardadas } from './frases'
 // Canal con el servidor de la PC (por USB: adb reverse). Si la web la sirve ese servidor, se usa esto;
 // si no (ej. la versión de Vercel), se usa ntfy.
 
@@ -35,6 +36,8 @@ export interface AgendaItem {
   /** Cuándo vence (hora de la PC, ms). */
   cuando: number
   duracionMs?: number
+  /** 'tarea' si salió de una tarea programada del panel. */
+  origen?: string
 }
 
 export interface Escuchas {
@@ -52,6 +55,10 @@ export interface Escuchas {
   alAgenda?: (item: AgendaItem) => void
   /** Se cambió el tablero de botones en el panel: hay que volver a pedirlo. */
   alTablero?: () => void
+  /** Se cambiaron las frases o la pronunciación en el panel. */
+  alFrases?: (frases: import('./frases').FrasesGuardadas) => void
+  /** El panel pide que el celu diga una frase (para probar cómo suena). */
+  alDecir?: (texto: string) => void
   /** El agente mandó una foto de una impresora (el celu la pide aparte con urlFoto). */
   alFoto?: (foto: { impresora: string; nombre: string; ts: number }) => void
 }
@@ -98,10 +105,15 @@ export function conectarLocal(e: Escuchas): () => void {
         texto: typeof d.texto === 'string' ? d.texto : '',
         cuando: d.cuando,
         duracionMs: typeof d.duracionMs === 'number' ? d.duracionMs : undefined,
+        origen: typeof d.origen === 'string' ? d.origen : undefined,
       })
     }
   })
   al('tablero', () => e.alTablero?.())
+  al('frases', (d) => e.alFrases?.(limpiarGuardadas(d)))
+  al('decir', (d) => {
+    if (typeof d.texto === 'string' && d.texto) e.alDecir?.(d.texto)
+  })
   al('impresoras', (d) => {
     if (Array.isArray(d.impresoras)) e.alImpresoras?.(d as unknown as import('./impresoras').InformeImpresoras)
   })
@@ -476,7 +488,17 @@ export async function compararModelos(): Promise<{ resultados: ResultadoModelo[]
 }
 
 // ---------- tablero de botones ----------
-export type TipoBoton = 'abrir' | 'medio' | 'sistema' | 'submenu' | 'impresoras' | 'clima' | 'temporizador'
+export type TipoBoton = 'abrir' | 'medio' | 'sistema' | 'submenu' | 'escena' | 'impresoras' | 'clima' | 'temporizador'
+
+/** Un paso de una escena (la PC lo ejecuta). */
+export interface PasoEscena {
+  tipo: 'abrir' | 'medio' | 'sistema' | 'temporizador' | 'decir'
+  destino?: string
+  tecla?: string
+  accion?: string
+  minutos?: number
+  texto?: string
+}
 
 export interface BotonTablero {
   id: string
@@ -491,6 +513,8 @@ export interface BotonTablero {
   accion?: string
   /** temporizador: duración. */
   minutos?: number
+  /** escena: los pasos que hace, uno atrás de otro. */
+  pasos?: PasoEscena[]
   /** submenu: los botones de adentro (se muestran en media pantalla; destino = la app que se abre al entrar). */
   hijos?: BotonTablero[]
 }
@@ -545,4 +569,53 @@ export async function leerMusica(): Promise<EstadoMusica> {
   const r = await fetch('/api/musica', { cache: 'no-store' })
   if (!r.ok) throw new Error('musica ' + r.status)
   return r.json()
+}
+
+// ---------- frases guardadas y pronunciación ----------
+export async function leerFrases(): Promise<import('./frases').FrasesGuardadas> {
+  const r = await fetch('/api/frases', { cache: 'no-store' })
+  if (!r.ok) throw new Error('frases ' + r.status)
+  return limpiarGuardadas(await r.json())
+}
+
+export async function guardarFrases(f: import('./frases').FrasesGuardadas): Promise<import('./frases').FrasesGuardadas> {
+  const r = await fetch('/api/frases', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(f) })
+  if (!r.ok) throw new Error('frases ' + r.status)
+  return limpiarGuardadas(await r.json())
+}
+
+/** Que el celu diga una frase ahora (con la pronunciación aplicada). Devuelve cuántos celus la recibieron. */
+export async function decirEnCelu(texto: string): Promise<number> {
+  const r = await fetch('/api/decir', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texto }) })
+  if (!r.ok) throw new Error('decir ' + r.status)
+  return ((await r.json()) as { pantallas: number }).pantallas
+}
+
+// ---------- tareas con horario ----------
+export interface TareaProgramada {
+  id: string
+  texto: string
+  /** "HH:MM". */
+  hora: string
+  /** 0 = domingo … 6 = sábado. Vacío = todos los días. */
+  dias: number[]
+  activa: boolean
+  ultima: string | null
+}
+
+export async function leerTareas(): Promise<TareaProgramada[]> {
+  const r = await fetch('/api/tareas', { cache: 'no-store' })
+  if (!r.ok) throw new Error('tareas ' + r.status)
+  return ((await r.json()) as { tareas: TareaProgramada[] }).tareas
+}
+
+export async function guardarTareas(tareas: Omit<TareaProgramada, 'ultima'>[] | TareaProgramada[]): Promise<TareaProgramada[]> {
+  const r = await fetch('/api/tareas', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tareas }) })
+  if (!r.ok) throw new Error('tareas ' + r.status)
+  return ((await r.json()) as { tareas: TareaProgramada[] }).tareas
+}
+
+export async function dispararTareaYa(id: string): Promise<boolean> {
+  const r = await fetch('/api/tareas/disparar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) })
+  return r.ok
 }

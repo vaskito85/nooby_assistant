@@ -7,7 +7,15 @@ import {
   leerImpresoras,
   leerRed,
   estadoLocal,
+  dispararTareaYa,
+  guardarTareas,
+  leerTareas,
+  type TareaProgramada,
+  decirEnCelu,
+  guardarFrases,
+  leerFrases,
   type BotonTablero,
+  type PasoEscena,
   type TipoBoton,
   ejecutarBoton,
   guardarTablero,
@@ -41,11 +49,12 @@ import {
 } from './lib/canalLocal'
 import type { Ciudad } from './lib/clima'
 import { aRemota, aplicarRemota, cargarPanel, guardarPanel, limpiarLlamadas, porDefecto, temaConfig, type Ajustes } from './lib/config'
+import { EVENTOS, EVENTOS_ORDEN, frasesDe, PRONUNCIACION_POR_DEFECTO, rellenar, type EventoFrase, type FrasesGuardadas } from './lib/frases'
 import { describirImpresoras, type InformeImpresoras } from './lib/impresoras'
 import { enviarNtfy } from './lib/ntfy'
 import { CATALOGO } from './lib/voz'
 
-type Seccion = 'inicio' | 'tablero' | 'ajustes' | 'voz' | 'ia' | 'uso' | 'listas' | 'bitacora' | 'red' | 'frases' | 'avanzado'
+type Seccion = 'inicio' | 'tablero' | 'tareas' | 'frases_voz' | 'ajustes' | 'voz' | 'ia' | 'uso' | 'listas' | 'bitacora' | 'red' | 'frases' | 'avanzado'
 
 const numero = (n: number) => n.toLocaleString('es-AR')
 const minutosDe = (seg: number) => (seg < 90 ? Math.round(seg) + ' s' : (seg / 60).toFixed(1).replace('.', ',') + ' min')
@@ -71,8 +80,90 @@ function botonNuevo(tipo: TipoBoton): BotonTablero {
   if (tipo === 'sistema') return { ...base, nombre: 'Bloquear PC', accion: 'bloquear', icono: '🔒' }
   if (tipo === 'temporizador') return { ...base, nombre: '10 min', minutos: 10, icono: '⏱️' }
   if (tipo === 'submenu') return { ...base, nombre: 'Mi app', icono: '📂', destino: '', hijos: [] }
+  if (tipo === 'escena') return { ...base, nombre: 'Mi escena', icono: '🎬', pasos: [{ tipo: 'decir', texto: 'Hola' }] }
   if (tipo === 'clima') return { ...base, nombre: 'Clima', icono: '🌦️' }
   return { ...base, nombre: 'Impresoras', icono: '🖨️' }
+}
+
+const NOMBRES_PASO: Record<PasoEscena['tipo'], string> = {
+  decir: 'Decir una frase',
+  temporizador: 'Poner un temporizador',
+  abrir: 'Abrir un programa, página o carpeta',
+  medio: 'Música y volumen',
+  sistema: 'Bloquear o apagar la pantalla',
+}
+
+/** Los pasos de una escena: se hacen en orden, con una pausa corta entre cada uno. */
+function EditorPasos({ pasos, cambiar }: { pasos: PasoEscena[]; cambiar: (p: PasoEscena[]) => void }) {
+  const [nuevo, setNuevo] = useState<PasoEscena['tipo']>('decir')
+  const poner = (i: number, c: Partial<PasoEscena>) => cambiar(pasos.map((p, k) => (k === i ? { ...p, ...c } : p)))
+  const mover = (i: number, d: number) => {
+    const j = i + d
+    if (j < 0 || j >= pasos.length) return
+    const n = [...pasos]
+    ;[n[i], n[j]] = [n[j], n[i]]
+    cambiar(n)
+  }
+  const crear = (t: PasoEscena['tipo']): PasoEscena =>
+    t === 'decir' ? { tipo: t, texto: 'Hola' } : t === 'temporizador' ? { tipo: t, minutos: 25 } : t === 'abrir' ? { tipo: t, destino: 'notepad.exe' } : t === 'medio' ? { tipo: t, tecla: 'playpause' } : { tipo: t, accion: 'bloquear' }
+  return (
+    <>
+      {pasos.map((p, i) => (
+        <div key={i} className="pn-tarjeta pn-anidado">
+          <p className="pn-ayuda">
+            Paso {i + 1}: {NOMBRES_PASO[p.tipo]}
+          </p>
+          {p.tipo === 'decir' && <input className="pn-input" value={p.texto ?? ''} maxLength={200} aria-label="Frase" onChange={(e) => poner(i, { texto: e.target.value })} />}
+          {p.tipo === 'temporizador' && (
+            <label className="pn-campo">
+              <span>Minutos</span>
+              <input className="pn-input" type="number" min={1} max={600} value={p.minutos ?? 25} onChange={(e) => poner(i, { minutos: Math.max(1, Number(e.target.value) || 1) })} />
+            </label>
+          )}
+          {p.tipo === 'abrir' && <input className="pn-input" value={p.destino ?? ''} aria-label="Qué abre" placeholder="calc.exe · https://… · C:\Proyectos" onChange={(e) => poner(i, { destino: e.target.value })} />}
+          {p.tipo === 'medio' && (
+            <select className="pn-input" value={p.tecla} aria-label="Tecla" onChange={(e) => poner(i, { tecla: e.target.value })}>
+              <option value="playpause">Play / pausa</option>
+              <option value="siguiente">Siguiente canción</option>
+              <option value="anterior">Canción anterior</option>
+              <option value="vol_mas">Subir el volumen</option>
+              <option value="vol_menos">Bajar el volumen</option>
+              <option value="silencio">Silenciar</option>
+            </select>
+          )}
+          {p.tipo === 'sistema' && (
+            <select className="pn-input" value={p.accion} aria-label="Acción" onChange={(e) => poner(i, { accion: e.target.value })}>
+              <option value="bloquear">Bloquear la PC</option>
+              <option value="pantalla_off">Apagar la pantalla</option>
+            </select>
+          )}
+          <div className="pn-fila">
+            <button className="pn-ficha" onClick={() => mover(i, -1)} disabled={i === 0} aria-label="Subir">
+              ↑
+            </button>
+            <button className="pn-ficha" onClick={() => mover(i, 1)} disabled={i === pasos.length - 1} aria-label="Bajar">
+              ↓
+            </button>
+            <button className="pn-ficha" onClick={() => cambiar(pasos.filter((_, k) => k !== i))}>
+              ✕ Sacar
+            </button>
+          </div>
+        </div>
+      ))}
+      <div className="pn-fila pn-busca">
+        <select className="pn-input" value={nuevo} onChange={(e) => setNuevo(e.target.value as PasoEscena['tipo'])} aria-label="Tipo de paso">
+          {(Object.keys(NOMBRES_PASO) as PasoEscena['tipo'][]).map((t) => (
+            <option key={t} value={t}>
+              {NOMBRES_PASO[t]}
+            </option>
+          ))}
+        </select>
+        <button className="pn-btn secundario" onClick={() => cambiar([...pasos, crear(nuevo)])}>
+          Agregar paso
+        </button>
+      </div>
+    </>
+  )
 }
 
 /** Lista editable de botones. Un submenú se edita con otra lista adentro (solo un nivel). */
@@ -108,6 +199,12 @@ function EditorBotones({ lista, cambiar, probar, anidado }: { lista: BotonTabler
               </label>
               <p className="pn-ayuda">Al tocarlo, el celu muestra la cara en media pantalla y estos botones en la otra media.</p>
               <EditorBotones lista={b.hijos ?? []} cambiar={(h) => poner(i, { hijos: h })} probar={probar} anidado />
+            </>
+          )}
+          {b.tipo === 'escena' && (
+            <>
+              <p className="pn-ayuda">Un botón que hace varias cosas seguidas. Suspender y apagar la PC no se pueden poner acá: usá su botón, que pide confirmar.</p>
+              <EditorPasos pasos={b.pasos ?? []} cambiar={(p) => poner(i, { pasos: p })} />
             </>
           )}
           {b.tipo === 'medio' && (
@@ -148,7 +245,7 @@ function EditorBotones({ lista, cambiar, probar, anidado }: { lista: BotonTabler
             <button className="pn-ficha" onClick={() => mover(i, 1)} disabled={i === lista.length - 1} aria-label="Bajar">
               ↓
             </button>
-            {(b.tipo === 'abrir' || b.tipo === 'medio' || b.tipo === 'sistema' || (b.tipo === 'submenu' && b.destino)) && b.id && (
+            {(b.tipo === 'abrir' || b.tipo === 'medio' || b.tipo === 'sistema' || (b.tipo === 'submenu' && b.destino) || b.tipo === 'escena') && b.id && (
               <button className="pn-ficha" onClick={() => probar(b)} title="Se prueba lo guardado: guardá antes si cambiaste algo">
                 ▶ Probar
               </button>
@@ -165,6 +262,7 @@ function EditorBotones({ lista, cambiar, probar, anidado }: { lista: BotonTabler
           <select className="pn-input" value={tipoNuevo} onChange={(e) => setTipoNuevo(e.target.value as TipoBoton)}>
             <option value="abrir">Abrir un programa, página o carpeta</option>
             {!anidado && <option value="submenu">Submenú de una app (Spotify, etc.)</option>}
+            {!anidado && <option value="escena">Escena (varias cosas con un toque)</option>}
             <option value="medio">Música y volumen</option>
             <option value="sistema">Sistema (bloquear, suspender…)</option>
             <option value="temporizador">Temporizador</option>
@@ -204,6 +302,13 @@ export function Panel() {
   const [modeloIa, setModeloIa] = useState('')
   const [notaIa, setNotaIa] = useState('')
   const [seccion, setSeccion] = useState<Seccion>(() => (sessionStorage.getItem('nooby-panel') as Seccion | null) ?? 'inicio')
+  // Tareas con horario
+  const [tareasEd, setTareasEd] = useState<TareaProgramada[]>([])
+  const [notaTareas, setNotaTareas] = useState('')
+  // Frases de los avisos y pronunciación
+  const [frasesEd, setFrasesEd] = useState<FrasesGuardadas>({ eventos: {}, pronunciacion: [] })
+  const [notaFrases, setNotaFrases] = useState('')
+  const [pruebaVoz, setPruebaVoz] = useState('La H2C terminó a las 18:42 y va al 64%')
   // Tablero de botones
   const [botonesEd, setBotonesEd] = useState<BotonTablero[]>([])
   const [notaTablero, setNotaTablero] = useState('')
@@ -387,6 +492,75 @@ export function Panel() {
     }
   }, [modo, seccion])
 
+  useEffect(() => {
+    if (modo !== 'local' || seccion !== 'frases_voz') return
+    void leerFrases()
+      .then(setFrasesEd)
+      .catch((e) => setNotaFrases('No pude leer las frases: ' + (e instanceof Error ? e.message : 'error')))
+  }, [modo, seccion])
+  const cambiarFrases = (evento: EventoFrase, texto: string) =>
+    setFrasesEd((f) => ({ ...f, eventos: { ...f.eventos, [evento]: texto.split('\n') } }))
+  const restaurarFrase = (evento: EventoFrase) =>
+    setFrasesEd((f) => {
+      const { [evento]: _quitada, ...resto } = f.eventos
+      return { ...f, eventos: resto }
+    })
+  const esDeFabrica = (de: string) => PRONUNCIACION_POR_DEFECTO.some((p) => p.de.toLowerCase() === de.trim().toLowerCase())
+  const desactivadas = frasesEd.pronunciacion.filter((p) => !p.a.trim() && esDeFabrica(p.de))
+  const propias = frasesEd.pronunciacion.filter((p) => p.a.trim() || !esDeFabrica(p.de))
+  const ponerPropias = (lista: { de: string; a: string }[]) => setFrasesEd((f) => ({ ...f, pronunciacion: [...desactivadas, ...lista] }))
+  const alternarFabrica = (de: string, activa: boolean) =>
+    setFrasesEd((f) => ({
+      ...f,
+      pronunciacion: activa ? f.pronunciacion.filter((p) => p.de.toLowerCase() !== de.toLowerCase() || p.a.trim()) : [...f.pronunciacion, { de, a: '' }],
+    }))
+  const guardarTodasFrases = async () => {
+    // Las frases vacías no se guardan: vuelve la de fábrica.
+    const eventos: Record<string, string[]> = {}
+    for (const [k, v] of Object.entries(frasesEd.eventos)) {
+      const l = (v ?? []).map((x) => x.trim()).filter(Boolean)
+      if (l.length > 0) eventos[k] = l
+    }
+    try {
+      setFrasesEd(await guardarFrases({ eventos, pronunciacion: frasesEd.pronunciacion.filter((p) => p.de.trim()) }))
+      setNotaFrases('Guardado ✓ El celu lo toma al instante.')
+    } catch (e) {
+      setNotaFrases('No pude guardar: ' + (e instanceof Error ? e.message : 'error'))
+    }
+  }
+  const probarVoz = async (texto: string) => {
+    try {
+      const n = await decirEnCelu(texto)
+      setNotaFrases(n > 0 ? 'Mirá el celu: lo está diciendo.' : 'No hay ningún celu con la app abierta.')
+    } catch (e) {
+      setNotaFrases('No pude probar: ' + (e instanceof Error ? e.message : 'error'))
+    }
+  }
+
+  useEffect(() => {
+    if (modo !== 'local' || seccion !== 'tareas') return
+    void leerTareas()
+      .then(setTareasEd)
+      .catch((e) => setNotaTareas('No pude leer las tareas: ' + (e instanceof Error ? e.message : 'error')))
+  }, [modo, seccion])
+  const cambiarTarea = (i: number, c: Partial<TareaProgramada>) => setTareasEd((l) => l.map((t, k) => (k === i ? { ...t, ...c } : t)))
+  const alternarDia = (i: number, d: number) =>
+    setTareasEd((l) =>
+      l.map((t, k) => {
+        if (k !== i) return t
+        const todos = t.dias.length === 0 ? [0, 1, 2, 3, 4, 5, 6] : t.dias
+        const nuevos = todos.includes(d) ? todos.filter((x) => x !== d) : [...todos, d]
+        return { ...t, dias: nuevos.length === 7 ? [] : nuevos.sort() }
+      }),
+    )
+  const guardarLasTareas = async () => {
+    try {
+      setTareasEd(await guardarTareas(tareasEd))
+      setNotaTareas('Guardado ✓ Suenan solas a su hora, aunque el celu esté apagado (las dice cuando lo prendas).')
+    } catch (e) {
+      setNotaTareas('No pude guardar: ' + (e instanceof Error ? e.message : 'error'))
+    }
+  }
   const traerTablero = async () => {
     try {
       setBotonesEd(await leerTablero())
@@ -526,6 +700,8 @@ export function Panel() {
   const secciones: { id: Seccion; icono: string; nombre: string }[] = [
     { id: 'inicio', icono: '🏠', nombre: 'Inicio' },
     { id: 'tablero', icono: '🎛️', nombre: 'Tablero' },
+    { id: 'tareas', icono: '⏰', nombre: 'Tareas' },
+    { id: 'frases_voz', icono: '🗣️', nombre: 'Frases y voz' },
     { id: 'ajustes', icono: '⚙️', nombre: 'Ajustes' },
     { id: 'voz', icono: '🎙️', nombre: 'Despertar' },
     { id: 'ia', icono: '✨', nombre: 'Charla IA' },
@@ -699,6 +875,174 @@ export function Panel() {
             </>
           )}
 
+          {seccion === 'tareas' && (
+            <>
+              <h2 className="pn-titulo">Tareas con horario</h2>
+              {!local ? (
+                <div className="pn-tarjeta">{soloUsb}</div>
+              ) : (
+                <>
+                  <div className="pn-tarjeta">
+                    <p>
+                      Una frase que Nooby dice a una hora, todos los días o los que elijas: «pedir filamento», «limpiar el taller», «tomar la pastilla». Suena como un
+                      recordatorio y queda en la pantalla hasta que lo cierres. Si la PC estaba apagada a esa hora, lo dice al prenderse (hasta 6 horas después).
+                    </p>
+                    {notaTareas && <p className="pn-nota">{notaTareas}</p>}
+                  </div>
+                  {tareasEd.map((t, i) => (
+                    <div key={t.id + '-' + i} className="pn-tarjeta">
+                      <div className="pn-fila pn-busca">
+                        <input className="pn-input" type="time" value={t.hora} aria-label="Hora" style={{ maxWidth: 130 }} onChange={(e) => cambiarTarea(i, { hora: e.target.value || t.hora })} />
+                        <input className="pn-input" value={t.texto} maxLength={120} placeholder="Qué tiene que decir" aria-label="Frase" onChange={(e) => cambiarTarea(i, { texto: e.target.value })} />
+                      </div>
+                      <div className="pn-fichas">
+                        {['D', 'L', 'M', 'X', 'J', 'V', 'S'].map((nombre, d) => (
+                          <button key={d} className="pn-ficha" aria-pressed={t.dias.length === 0 || t.dias.includes(d)} onClick={() => alternarDia(i, d)} aria-label={['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d]}>
+                            {nombre}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="pn-fila">
+                        <label className="pn-interruptor">
+                          <input type="checkbox" checked={t.activa} onChange={(e) => cambiarTarea(i, { activa: e.target.checked })} />
+                          <span className="pn-palanca" aria-hidden />
+                          <span>{t.activa ? 'Activa' : 'Apagada'}</span>
+                        </label>
+                        <button className="pn-ficha" onClick={() => void dispararTareaYa(t.id).then((ok) => setNotaTareas(ok ? 'Mirá el celu: suena ahora. (Guardá antes si la cambiaste.)' : 'Guardá la tarea antes de probarla.'))}>
+                          ▶ Probar ahora
+                        </button>
+                        <button className="pn-ficha" onClick={() => setTareasEd((l) => l.filter((_, k) => k !== i))}>
+                          ✕ Sacar
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  <div className="pn-fila">
+                    <button className="pn-btn secundario" onClick={() => setTareasEd((l) => [...l, { id: '', texto: 'Nueva tarea', hora: '09:00', dias: [], activa: true, ultima: null }])}>
+                      Agregar una tarea
+                    </button>
+                    <button className="pn-btn primario grande" onClick={() => void guardarLasTareas()}>
+                      Guardar las tareas
+                    </button>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {seccion === 'frases_voz' && (
+            <>
+              <h2 className="pn-titulo">Frases y voz</h2>
+              {!local ? (
+                <div className="pn-tarjeta">{soloUsb}</div>
+              ) : (
+                <>
+                  <div className="pn-tarjeta">
+                    <p>
+                      Lo que Nooby dice en cada aviso. Podés poner varias frases (una por línea) y las alterna para no sonar siempre igual. Los huecos entre llaves,
+                      como <code>{'{impresora}'}</code>, se reemplazan solos.
+                    </p>
+                    {notaFrases && <p className="pn-nota">{notaFrases}</p>}
+                  </div>
+
+                  {EVENTOS_ORDEN.map((ev) => {
+                    const def = EVENTOS[ev]
+                    const propias = frasesEd.eventos[ev]
+                    const actuales = propias ?? def.frases
+                    return (
+                      <div key={ev} className="pn-tarjeta">
+                        <h3>{def.titulo}</h3>
+                        <p className="pn-ayuda">
+                          {def.cuando}
+                          {def.variables.length > 0 && ' Huecos: ' + def.variables.map((v) => '{' + v + '}').join(' ')}
+                        </p>
+                        <textarea
+                          className="pn-input pn-area"
+                          rows={Math.min(5, Math.max(2, actuales.length + 1))}
+                          value={actuales.join('\n')}
+                          onChange={(e) => cambiarFrases(ev, e.target.value)}
+                        />
+                        <div className="pn-fila">
+                          <button className="pn-ficha" onClick={() => void probarVoz(rellenar(frasesDe(ev, { eventos: { [ev]: frasesEd.eventos[ev] ?? [] }, pronunciacion: [] })[0], def.ejemplo))}>
+                            ▶ Probar en el celu
+                          </button>
+                          {propias && (
+                            <button className="pn-ficha" onClick={() => restaurarFrase(ev)}>
+                              Volver a la de fábrica
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+
+                  <div className="pn-tarjeta">
+                    <h3>Cómo se pronuncian las palabras</h3>
+                    <p className="pn-ayuda">
+                      El motor de voz lee mal las siglas y los nombres raros. Acá le decís cómo suena cada uno. Escribí la palabra tal cual y cómo se dice.
+                    </p>
+                    {propias.map((p, i) => (
+                      <div key={i} className="pn-fila pn-busca">
+                        <input
+                          className="pn-input"
+                          value={p.de}
+                          placeholder="Se escribe…"
+                          aria-label="Se escribe"
+                          onChange={(e) => ponerPropias(propias.map((x, k) => (k === i ? { ...x, de: e.target.value } : x)))}
+                        />
+                        <input
+                          className="pn-input"
+                          value={p.a}
+                          placeholder="Se dice…"
+                          aria-label="Se dice"
+                          onChange={(e) => ponerPropias(propias.map((x, k) => (k === i ? { ...x, a: e.target.value } : x)))}
+                        />
+                        <button className="pn-ficha" aria-label="Sacar" onClick={() => ponerPropias(propias.filter((_, k) => k !== i))}>
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                    <div className="pn-fila">
+                      <button className="pn-btn secundario" onClick={() => ponerPropias([...propias, { de: '', a: '' }])}>
+                        Agregar una palabra
+                      </button>
+                    </div>
+                    <details>
+                      <summary className="pn-ayuda">De fábrica ({PRONUNCIACION_POR_DEFECTO.length}): tocá para ver o apagar alguna</summary>
+                      <div className="pn-fichas">
+                        {PRONUNCIACION_POR_DEFECTO.map((p) => {
+                          const activa = !desactivadas.some((d) => d.de.toLowerCase() === p.de.toLowerCase())
+                          return (
+                            <button key={p.de} className="pn-ficha" aria-pressed={activa} onClick={() => alternarFabrica(p.de, !activa)} title={activa ? 'Tocá para apagarla' : 'Tocá para activarla'}>
+                              {activa ? '✓' : '✗'} {p.de} → {p.a}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </details>
+                  </div>
+
+                  <div className="pn-tarjeta">
+                    <h3>Probar cómo suena</h3>
+                    <input className="pn-input" value={pruebaVoz} maxLength={300} onChange={(e) => setPruebaVoz(e.target.value)} />
+                    <div className="pn-fila">
+                      <button className="pn-btn secundario" onClick={() => void probarVoz(pruebaVoz)}>
+                        ▶ Decirlo en el celu
+                      </button>
+                    </div>
+                    <p className="pn-ayuda">Se dice con la pronunciación guardada: guardá antes si cambiaste algo.</p>
+                  </div>
+
+                  <div className="pn-fila">
+                    <button className="pn-btn primario grande" onClick={() => void guardarTodasFrases()}>
+                      Guardar frases y pronunciación
+                    </button>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
           {seccion === 'ajustes' && (
             <>
               <h2 className="pn-titulo">Ajustes</h2>
@@ -738,6 +1082,33 @@ export function Panel() {
                   <input type="checkbox" checked={a.voz} onChange={(e) => cambiar('voz', e.target.checked)} />
                   <span className="pn-palanca" aria-hidden />
                   <span>Hablar en voz alta</span>
+                </label>
+              </div>
+              <div className="pn-tarjeta">
+                <h3>Silencio nocturno</h3>
+                <p className="pn-ayuda">
+                  En este horario los avisos aparecen en la pantalla pero no suenan ni hablan, y la cara de fondo se duerme. Los temporizadores, recordatorios y
+                  tareas que programaste siguen sonando.
+                </p>
+                <label className="pn-interruptor">
+                  <input type="checkbox" checked={a.silencioActivo} onChange={(e) => cambiar('silencioActivo', e.target.checked)} />
+                  <span className="pn-palanca" aria-hidden />
+                  <span>Activar el silencio nocturno</span>
+                </label>
+                <div className="pn-dos">
+                  <label className="pn-campo">
+                    <span>Desde</span>
+                    <input className="pn-input" type="time" value={a.silencioDesde} onChange={(e) => cambiar('silencioDesde', e.target.value || a.silencioDesde)} />
+                  </label>
+                  <label className="pn-campo">
+                    <span>Hasta</span>
+                    <input className="pn-input" type="time" value={a.silencioHasta} onChange={(e) => cambiar('silencioHasta', e.target.value || a.silencioHasta)} />
+                  </label>
+                </div>
+                <label className="pn-interruptor">
+                  <input type="checkbox" checked={a.silencioErrores} onChange={(e) => cambiar('silencioErrores', e.target.checked)} />
+                  <span className="pn-palanca" aria-hidden />
+                  <span>Que los errores de las impresoras suenen igual</span>
                 </label>
               </div>
               <div className="pn-fila">

@@ -1742,3 +1742,10 @@ select.pn-input {
   background: #0f182c;
   border-style: dashed;
 }
+
+.pn-area {
+  resize: vertical;
+  min-height: 60px;
+  font: inherit;
+  line-height: 1.4;
+}

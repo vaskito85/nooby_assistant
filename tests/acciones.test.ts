@@ -244,3 +244,40 @@ describe('música (lo que suena en la PC)', () => {
     expect((await b.musica()).estado).toBe('ninguna')
   })
 })
+
+describe('escenas', () => {
+  const escena = { tipo: 'escena', nombre: 'A trabajar', icono: '💼', pasos: [{ tipo: 'decir', texto: 'Dale' }, { tipo: 'temporizador', minutos: 25 }] }
+
+  it('de fábrica hay dos y son válidas', () => {
+    const ids = BOTONES_DE_FABRICA.filter((b: { tipo: string }) => b.tipo === 'escena').map((b: { id: string }) => b.id)
+    expect(ids).toEqual(['trabajar', 'fin'])
+    expect(validarBotones(BOTONES_DE_FABRICA).error).toBeUndefined()
+  })
+  it('validan sus pasos', () => {
+    const v = validarBotones([escena])
+    expect(v.error).toBeUndefined()
+    expect(v.botones[0].pasos).toEqual([{ tipo: 'decir', texto: 'Dale' }, { tipo: 'temporizador', minutos: 25 }])
+  })
+  it('aceptan abrir, tocar una tecla, bloquear y apagar la pantalla', () => {
+    const v = validarBotones([{ ...escena, pasos: [{ tipo: 'abrir', destino: 'calc.exe' }, { tipo: 'medio', tecla: 'playpause' }, { tipo: 'sistema', accion: 'bloquear' }, { tipo: 'sistema', accion: 'pantalla_off' }] }])
+    expect(v.error).toBeUndefined()
+    expect(v.botones[0].pasos).toHaveLength(4)
+  })
+  it('una escena NO puede suspender ni apagar la PC (eso solo con su botón, que pide confirmar)', () => {
+    for (const accion of ['suspender', 'apagar']) {
+      expect(validarBotones([{ ...escena, pasos: [{ tipo: 'sistema', accion }] }]).error).toMatch(/no puede suspender ni apagar/)
+    }
+  })
+  it('rechaza pasos inválidos, vacíos o demasiados', () => {
+    expect(validarBotones([{ ...escena, pasos: [] }]).error).toMatch(/al menos un paso/)
+    expect(validarBotones([{ ...escena, pasos: 'no' }]).error).toMatch(/al menos un paso/)
+    expect(validarBotones([{ ...escena, pasos: [{ tipo: 'borrar_todo' }] }]).error).toMatch(/paso inválido/)
+    expect(validarBotones([{ ...escena, pasos: [{ tipo: 'decir', texto: '  ' }] }]).error).toMatch(/falta la frase/)
+    expect(validarBotones([{ ...escena, pasos: [{ tipo: 'temporizador', minutos: 0 }] }]).error).toMatch(/minutos/)
+    expect(validarBotones([{ ...escena, pasos: [{ tipo: 'abrir', destino: 'a"b' }] }]).error).toMatch(/destino/)
+    expect(validarBotones([{ ...escena, pasos: Array.from({ length: 13 }, () => ({ tipo: 'decir', texto: 'x' })) }]).error).toMatch(/demasiados/)
+  })
+  it('no se puede poner una escena dentro de un submenú', () => {
+    expect(validarBotones([{ tipo: 'submenu', nombre: 'Menú', hijos: [escena] }]).error).toMatch(/dentro de un submenú/)
+  })
+})

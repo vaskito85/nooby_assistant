@@ -16,6 +16,8 @@ import { GET as pedirClima } from '../api/clima.js'
 import { crearBitacora, crearMemoria, esDia, claveDia } from './bitacora.mjs'
 import { crearUso, esperaDe } from './uso.mjs'
 import { crearListas, leerLista } from './listas.mjs'
+import { crearFrases } from './frases.mjs'
+import { crearTareas } from './tareas.mjs'
 import { BOTONES_DE_FABRICA, buscarBoton, crearAcciones, TIPOS_PC, validarBotones } from './acciones.mjs'
 import { charlar, describirCodigo, ErrorIA, ERRORES, limpiarMensajes, MODELO_POR_DEFECTO, MODELOS_ALTERNATIVOS, MODELOS_RETIRADOS, juntarPcm, transcribir } from './ia.mjs'
 
@@ -28,7 +30,7 @@ const PAQUETE = 'com.nooby.asistente'
 
 // ---------- configuración ----------
 const porDefecto = {
-  config: { sentadoMin: 60, aguaMin: 45, ciudad: 'Bahía Blanca', lat: -38.72, lon: -62.27, voz: true, modo: 'tablero', descansoMin: 10, nombre: 'Ger', fraseLlamado: 'che nooby', llamadas: [] },
+  config: { sentadoMin: 60, aguaMin: 45, ciudad: 'Bahía Blanca', lat: -38.72, lon: -62.27, voz: true, modo: 'tablero', descansoMin: 10, silencioActivo: true, silencioDesde: '23:00', silencioHasta: '07:00', silencioErrores: false, nombre: 'Ger', fraseLlamado: 'che nooby', llamadas: [] },
   servidor: {
     puerto: 8777,
     /** '127.0.0.1' = solo esta PC. '0.0.0.0' = también la red local (entonces /api/aviso pide token). */
@@ -87,6 +89,9 @@ function validarLlamadas(v) {
 const validarFrase = (v, def) =>
   typeof v === 'string' && /^[A-Za-záéíóúüñÁÉÍÓÚÜÑ ]{1,40}$/.test(v.trim()) ? v.trim() : def
 
+/** "HH:MM" válida (de 00:00 a 23:59) o la de respaldo. */
+const hora = (v, def) => (typeof v === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(v.trim()) ? v.trim().padStart(5, '0') : def)
+
 const num = (v, min, max, def) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def)
 
 /** Valida lo que llega de afuera (el panel): ignora lo raro y limita los rangos. */
@@ -101,6 +106,10 @@ function validarConfig(c, actual) {
     voz: typeof c.voz === 'boolean' ? c.voz : actual.voz,
     modo: c.modo === 'tablero' || c.modo === 'asistente' ? c.modo : actual.modo,
     descansoMin: num(c.descansoMin, 0, 240, actual.descansoMin),
+    silencioActivo: typeof c.silencioActivo === 'boolean' ? c.silencioActivo : actual.silencioActivo,
+    silencioDesde: hora(c.silencioDesde, actual.silencioDesde),
+    silencioHasta: hora(c.silencioHasta, actual.silencioHasta),
+    silencioErrores: typeof c.silencioErrores === 'boolean' ? c.silencioErrores : actual.silencioErrores,
     nombre: typeof c.nombre === 'string' && c.nombre.trim() && c.nombre.length <= 30 ? c.nombre.trim() : actual.nombre,
     fraseLlamado: validarFrase(c.fraseLlamado, actual.fraseLlamado),
     llamadas: Array.isArray(c.llamadas) ? validarLlamadas(c.llamadas) : actual.llamadas,
@@ -265,7 +274,7 @@ function guardarAgenda() {
   writeFileSync(ARCHIVO_AGENDA, JSON.stringify(agenda))
 }
 const pendientesAgenda = () => agenda.filter((i) => i.estado === 'pendiente')
-const publicoAgenda = (i) => ({ id: i.id, tipo: i.tipo, texto: i.texto, cuando: i.cuando, duracionMs: i.duracionMs })
+const publicoAgenda = (i) => ({ id: i.id, tipo: i.tipo, texto: i.texto, cuando: i.cuando, duracionMs: i.duracionMs, origen: i.origen })
 
 /** Valida lo que manda la cara: tipo, texto corto y un momento futuro (hasta 400 días). null si no sirve. */
 function itemAgenda(c, ahora) {
@@ -283,6 +292,7 @@ function itemAgenda(c, ahora) {
     duracionMs: c.tipo === 'temporizador' && typeof c.enMs === 'number' ? Math.min(Math.round(c.enMs), 7 * 86_400_000) : undefined,
     creado: ahora,
     estado: 'pendiente',
+    origen: c.origen === 'tarea' ? 'tarea' : undefined,
   }
 }
 
@@ -332,6 +342,40 @@ function guardarTablero() {
   writeFileSync(ARCHIVO_TABLERO, JSON.stringify({ botones: tablero }, null, 2))
 }
 const acciones = crearAcciones()
+const frases = crearFrases(join(CARPETA, 'frases.json'))
+
+// ---------- tareas con horario ----------
+const tareas = crearTareas(join(CARPETA, 'tareas.json'))
+/** Una tarea sale como un recordatorio de la agenda: así llega aunque el celu esté apagado en ese momento. */
+function dispararTarea(t) {
+  try {
+    agregarAgenda({ tipo: 'recordatorio', texto: t.texto, enMs: 800, origen: 'tarea' })
+  } catch (e) {
+    console.log('[tareas] no se pudo disparar: ' + (e instanceof Error ? e.message : e))
+  }
+}
+function revisarTareas() {
+  for (const t of tareas.vencidas()) dispararTarea(t)
+}
+const pausa = (ms) => new Promise((r) => setTimeout(r, ms))
+/** Una escena hace varias cosas seguidas (con una pausa entre cada una para que las apps alcancen a abrir). Los errores no la frenan. */
+async function ejecutarEscena(b) {
+  const errores = []
+  for (const p of b.pasos ?? []) {
+    try {
+      if (p.tipo === 'decir') emitir('decir', { texto: p.texto })
+      else if (p.tipo === 'temporizador') agregarAgenda({ tipo: 'temporizador', texto: '', enMs: p.minutos * 60_000 })
+      else {
+        const r = await acciones.ejecutar(p)
+        if (!r.ok) errores.push(r.error)
+      }
+    } catch (e) {
+      errores.push(e instanceof Error ? e.message : String(e))
+    }
+    await pausa(700)
+  }
+  return errores.length === 0 ? { ok: true } : { ok: false, error: errores[0] }
+}
 const pulsos = [] // para no ejecutar más de 8 acciones por segundo (un toque colgado no puede abrir 500 ventanas)
 function pulsoPermitido() {
   const t = Date.now()
@@ -915,6 +959,59 @@ async function manejar(req, res) {
     return json(res, 200, await acciones.musica())
   }
 
+  if (ruta === '/api/tareas') {
+    if (req.method === 'GET') return json(res, 200, { tareas: tareas.ver() })
+    if (req.method === 'PUT') {
+      if (!String(req.headers['content-type']).includes('application/json')) return json(res, 415, { error: 'usá application/json' })
+      try {
+        return json(res, 200, { tareas: tareas.guardar(JSON.parse(await leerCuerpo(req, 65536)).tareas) })
+      } catch {
+        return json(res, 400, { error: 'JSON inválido' })
+      }
+    }
+  }
+
+  if (ruta === '/api/tareas/disparar' && req.method === 'POST') {
+    // "Probar ahora" desde el panel: suena como si fuera la hora (sin marcarla como hecha hoy).
+    if (!String(req.headers['content-type']).includes('application/json')) return json(res, 415, { error: 'usá application/json' })
+    try {
+      const t = tareas.buscar(String(JSON.parse(await leerCuerpo(req)).id))
+      if (!t) return json(res, 404, { error: 'no existe esa tarea' })
+      dispararTarea(t)
+      return json(res, 200, { ok: true })
+    } catch {
+      return json(res, 400, { error: 'JSON inválido' })
+    }
+  }
+
+  if (ruta === '/api/frases') {
+    // Frases propias y diccionario de pronunciación (el celu las pide al arrancar y cuando cambian).
+    if (req.method === 'GET') return json(res, 200, frases.ver())
+    if (req.method === 'PUT') {
+      if (!String(req.headers['content-type']).includes('application/json')) return json(res, 415, { error: 'usá application/json' })
+      try {
+        const g = frases.guardar(JSON.parse(await leerCuerpo(req, 65536)))
+        emitir('frases', g)
+        return json(res, 200, g)
+      } catch {
+        return json(res, 400, { error: 'JSON inválido' })
+      }
+    }
+  }
+
+  if (ruta === '/api/decir' && req.method === 'POST') {
+    // Para probar cómo suena una frase en el celu (la pronunciación se aplica ahí).
+    if (!String(req.headers['content-type']).includes('application/json')) return json(res, 415, { error: 'usá application/json' })
+    try {
+      const t = String(JSON.parse(await leerCuerpo(req)).texto ?? '').trim().slice(0, 300)
+      if (!t) return json(res, 400, { error: 'falta texto' })
+      emitir('decir', { texto: t })
+      return json(res, 200, { ok: true, pantallas: clientes.size })
+    } catch {
+      return json(res, 400, { error: 'JSON inválido' })
+    }
+  }
+
   if (ruta === '/api/tablero') {
     if (req.method === 'GET') return json(res, 200, { botones: tablero })
     if (req.method === 'PUT') {
@@ -952,7 +1049,7 @@ async function manejar(req, res) {
     if (!b) return json(res, 404, { error: 'no existe ese botón' })
     if (!TIPOS_PC.includes(b.tipo)) return json(res, 400, { error: 'ese botón lo resuelve el celu' })
     if (!pulsoPermitido()) return json(res, 429, { error: 'demasiados toques seguidos' })
-    const r = await acciones.ejecutar(b, { confirmado: c.confirmado === true })
+    const r = b.tipo === 'escena' ? await ejecutarEscena(b) : await acciones.ejecutar(b, { confirmado: c.confirmado === true })
     if (!r.ok) console.log(`[boton] ${b.nombre}: ${r.error}`)
     return json(res, r.ok ? 200 : r.confirmar ? 409 : 500, r)
   }
@@ -1239,6 +1336,8 @@ function escuchar() {
     void puenteNtfy()
     vigilarActividadPc()
     setInterval(revisarAgenda, 1000)
+    setInterval(revisarTareas, 20_000)
+    revisarTareas()
   })
 }
 
