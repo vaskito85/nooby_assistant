@@ -16,7 +16,7 @@ import { GET as pedirClima } from '../api/clima.js'
 import { crearBitacora, crearMemoria, esDia, claveDia } from './bitacora.mjs'
 import { crearUso, esperaDe } from './uso.mjs'
 import { crearListas, leerLista } from './listas.mjs'
-import { BOTONES_DE_FABRICA, crearAcciones, TIPOS_PC, validarBotones } from './acciones.mjs'
+import { BOTONES_DE_FABRICA, buscarBoton, crearAcciones, TIPOS_PC, validarBotones } from './acciones.mjs'
 import { charlar, describirCodigo, ErrorIA, ERRORES, limpiarMensajes, MODELO_POR_DEFECTO, MODELOS_ALTERNATIVOS, MODELOS_RETIRADOS, juntarPcm, transcribir } from './ia.mjs'
 
 const RAIZ = fileURLToPath(new URL('..', import.meta.url))
@@ -910,6 +910,11 @@ async function manejar(req, res) {
     if (req.method === 'DELETE') return json(res, 200, { borrados: memoria.borrarId(String(url.searchParams.get('id') ?? '')) })
   }
 
+  if (ruta === '/api/musica' && req.method === 'GET') {
+    // Qué suena en la PC (para que Nooby baile y muestre el título). Lo consulta el celu mientras está en el submenú de música.
+    return json(res, 200, await acciones.musica())
+  }
+
   if (ruta === '/api/tablero') {
     if (req.method === 'GET') return json(res, 200, { botones: tablero })
     if (req.method === 'PUT') {
@@ -943,7 +948,7 @@ async function manejar(req, res) {
     } catch {
       return json(res, 400, { error: 'JSON inválido' })
     }
-    const b = tablero.find((x) => x.id === String(c.id))
+    const b = buscarBoton(tablero, String(c.id))
     if (!b) return json(res, 404, { error: 'no existe ese botón' })
     if (!TIPOS_PC.includes(b.tipo)) return json(res, 400, { error: 'ese botón lo resuelve el celu' })
     if (!pulsoPermitido()) return json(res, 429, { error: 'demasiados toques seguidos' })

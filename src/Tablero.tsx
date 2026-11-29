@@ -23,6 +23,10 @@ interface Props {
   alPulsar: (b: BotonTablero) => void
   /** Si está, el primer lugar es la cara: un botón que abre la vista con la cara. */
   cara?: () => void
+  /** Si está, el primer lugar es "Volver" (estamos adentro de un submenú). */
+  atras?: () => void
+  /** Una línea arriba de los botones (por ejemplo lo que suena). */
+  cabecera?: string
   /** Aviso corto abajo ("Abriendo Calculadora…"). */
   mensaje?: string
   compacto?: boolean
@@ -41,7 +45,7 @@ function Semaforo({ informe }: { informe: InformeImpresoras }) {
 }
 
 /** La grilla de botones del celu. Se arma sola según el espacio: si no entran todos, pasa a otra página (nunca hay scroll). */
-export function Tablero({ botones, informe, alPulsar, cara, mensaje, compacto }: Props) {
+export function Tablero({ botones, informe, alPulsar, cara, atras, cabecera, mensaje, compacto }: Props) {
   const contenedor = useRef<HTMLDivElement>(null)
   const [medida, setMedida] = useState({ cols: 4, filas: 2 })
   const [pagina, setPagina] = useState(0)
@@ -63,19 +67,29 @@ export function Tablero({ botones, informe, alPulsar, cara, mensaje, compacto }:
     return () => ro.disconnect()
   }, [compacto])
 
-  const lugares = Math.max(1, medida.cols * medida.filas - (cara ? 1 : 0))
+  const fijos = (cara ? 1 : 0) + (atras ? 1 : 0)
+  const lugares = Math.max(1, medida.cols * medida.filas - fijos)
   const paginas = Math.max(1, Math.ceil(botones.length / lugares))
   useEffect(() => {
     if (pagina >= paginas) setPagina(paginas - 1)
   }, [pagina, paginas])
   const visibles = botones.slice(pagina * lugares, pagina * lugares + lugares)
   // Solo las filas que hacen falta, para que los botones se estiren y llenen el lugar (con un tope de alto).
-  const filasUsadas = Math.max(1, Math.min(medida.filas, Math.ceil((visibles.length + (cara ? 1 : 0)) / medida.cols)))
+  const filasUsadas = Math.max(1, Math.min(medida.filas, Math.ceil((visibles.length + fijos) / medida.cols)))
 
   return (
     <div className={`tablero${compacto ? ' compacto' : ''}`}>
+      {cabecera && <div className="tablero-cabecera">{cabecera}</div>}
       <div ref={contenedor} className="tablero-area">
         <div className="tablero-grilla" style={{ gridTemplateColumns: `repeat(${medida.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${filasUsadas}, minmax(0, 150px))` }}>
+          {atras && (
+            <button className="tile tile-atras" onClick={atras} aria-label="Volver">
+              <span className="tile-icono" aria-hidden>
+                ◀
+              </span>
+              <span className="tile-nombre">Volver</span>
+            </button>
+          )}
           {cara && (
             <button className="tile tile-cara" onClick={cara} aria-label="Ver la cara de Nooby">
               <svg viewBox="0 0 100 80" aria-hidden>
@@ -95,6 +109,7 @@ export function Tablero({ botones, informe, alPulsar, cara, mensaje, compacto }:
               </span>
               <span className="tile-nombre">{b.nombre}</span>
               {b.tipo === 'impresoras' && <Semaforo informe={informe} />}
+              {b.tipo === 'submenu' && <span className="tile-sub" aria-hidden>›</span>}
             </button>
           ))}
         </div>

@@ -1675,3 +1675,70 @@ a.pn-btn {
 select.pn-input {
   appearance: auto;
 }
+
+/* submenú de una app (Spotify): cabecera con lo que suena, botón volver, notas musicales cuando Nooby baila */
+.tablero-cabecera {
+  min-height: 1.6em;
+  padding: 0 4px;
+  color: var(--ojo);
+  font-size: clamp(0.85rem, 2.6vmin, 1.1rem);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.tile-atras {
+  border-style: dashed;
+  color: var(--suave);
+}
+.tile-sub {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  color: var(--suave);
+  font-size: 1.2rem;
+}
+.cara .extra-notas text {
+  fill: var(--ojo);
+  font-size: 46px;
+}
+.cara[data-humor='baile'] .extra-notas {
+  opacity: 1;
+}
+.cara[data-humor='baile'] .extra-notas text {
+  animation: nota 2.4s ease-in-out infinite;
+}
+.cara[data-humor='baile'] .extra-notas text:nth-child(2) {
+  animation-delay: 0.6s;
+}
+.cara[data-humor='baile'] .extra-notas text:nth-child(3) {
+  animation-delay: 1.2s;
+}
+.cara[data-humor='baile'] .extra-notas text:nth-child(4) {
+  animation-delay: 1.8s;
+}
+@keyframes nota {
+  0% {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  30%,
+  70% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cara[data-humor='baile'] .extra-notas text {
+    animation: none;
+  }
+}
+
+.pn-anidado {
+  margin-left: 14px;
+  background: #0f182c;
+  border-style: dashed;
+}

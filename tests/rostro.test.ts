@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { duracionEstimada, pasoEn, planHabla, POSES, trazoBoca, type Humor } from '../src/lib/rostro'
 
-const TODOS: Humor[] = ['normal', 'feliz', 'dormido', 'alerta', 'hablando', 'enojado', 'atento', 'pensando', 'sorprendido', 'triste', 'confuso', 'risa', 'bostezo']
+const TODOS: Humor[] = ['normal', 'feliz', 'dormido', 'alerta', 'hablando', 'enojado', 'atento', 'pensando', 'sorprendido', 'triste', 'confuso', 'risa', 'bostezo', 'baile']
 
 describe('poses', () => {
   it('hay una pose para cada humor, con todos los números a la vista', () => {

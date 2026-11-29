@@ -29,6 +29,7 @@ export class RostroVivo {
   private inicioHabla = 0
   private pasoPrevio: Paso | null = null
   private enfasis = 0
+  private bote = 0 // rebote vertical de la cabeza (baile)
   private partes = new Map<string, Element>()
 
   constructor(private svg: SVGSVGElement) {
@@ -104,6 +105,16 @@ export class RostroVivo {
     this.enfasis *= Math.exp(-dt * 5)
     obj.ceja += this.enfasis * 0.3
 
+    // --- baile: se mueve al ritmo (unos 110 pulsos por minuto): la cabeza se balancea y rebota, la boca canta
+    this.bote = 0
+    if (this.humor === 'baile') {
+      const pulso = ahora / 270
+      obj.incl += Math.sin(pulso) * 10
+      obj.abre = 0.28 + 0.3 * (0.5 + 0.5 * Math.sin(pulso * 2))
+      obj.ceja += 0.12 * Math.sin(pulso * 2)
+      this.bote = -Math.abs(Math.sin(pulso)) * 9
+    }
+
     // --- risa: la boca rebota
     if (this.humor === 'risa') obj.abre = 0.45 + 0.4 * (0.5 + 0.5 * Math.sin(ahora / 95))
 
@@ -139,7 +150,7 @@ export class RostroVivo {
     const respira = this.humor === 'dormido' ? 0.016 * Math.sin(ahora / 1100) : 0.007 * Math.sin(ahora / 1500)
 
     // cabeza (los rasgos; la placa queda quieta): inclinación y respiración
-    this.parte('rasgos')?.setAttribute('transform', `translate(250 200) rotate(${f(p.incl)}) scale(${f(1 + respira)}) translate(-250 -200)`)
+    this.parte('rasgos')?.setAttribute('transform', `translate(0 ${f(this.bote)}) translate(250 200) rotate(${f(p.incl)}) scale(${f(1 + respira)}) translate(-250 -200)`)
 
     // ojos
     const lid = Math.max(p.lid, parpadeo)

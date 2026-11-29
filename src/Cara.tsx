@@ -103,6 +103,12 @@ export function Cara({ humor, alTocar }: { humor: Humor; alTocar?: () => void })
           <circle cx="414" cy="62" r="7" />
           <circle cx="440" cy="62" r="7" />
         </g>
+        <g className="extra extra-notas">
+          <text x="60" y="110">♪</text>
+          <text x="430" y="130">♫</text>
+          <text x="100" y="60">♫</text>
+          <text x="400" y="60">♪</text>
+        </g>
         <path className="extra extra-gota" d="M452 120 q-14 24 0 36 q14 -12 0 -36z" />
       </svg>
     </div>

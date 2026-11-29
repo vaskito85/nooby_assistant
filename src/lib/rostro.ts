@@ -16,6 +16,7 @@ export type Humor =
   | 'confuso'
   | 'risa'
   | 'bostezo'
+  | 'baile'
 
 export interface Pose {
   /** Párpado de arriba: 0 abierto … 1 cerrado. */
@@ -80,6 +81,7 @@ export const POSES: Record<Humor, Pose> = {
   triste: de({ lid: 0.3, lidAng: -10, ceja: -0.1, cejaAng: -1, ancho: 0.4, sonrisa: -0.9, mejilla: 0, incl: -3, miraY: 0.5 }),
   confuso: de({ lid: 0.1, ceja: 0.25, cejaAng: 0.4, cejaIzq: 0.5, ancho: 0.5, abre: 0.12, sonrisa: -0.25, incl: 6, miraX: 0.5, miraY: -0.3 }),
   risa: de({ lid: 0.1, lift: 0.75, ceja: 0.5, ancho: 0.95, abre: 0.9, sonrisa: 1, mejilla: 1, incl: -3 }),
+  baile: de({ lid: 0.05, lift: 0.5, ceja: 0.4, cejaAng: -0.1, ancho: 0.8, abre: 0.4, sonrisa: 1, mejilla: 0.8 }),
   bostezo: de({ lid: 0.85, ceja: 0.2, cejaAng: -0.3, ancho: 0.5, abre: 1, sonrisa: 0, redonda: 0.7, incl: -2 }),
 }
 

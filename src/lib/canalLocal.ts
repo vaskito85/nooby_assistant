@@ -476,7 +476,7 @@ export async function compararModelos(): Promise<{ resultados: ResultadoModelo[]
 }
 
 // ---------- tablero de botones ----------
-export type TipoBoton = 'abrir' | 'medio' | 'sistema' | 'impresoras' | 'clima' | 'temporizador'
+export type TipoBoton = 'abrir' | 'medio' | 'sistema' | 'submenu' | 'impresoras' | 'clima' | 'temporizador'
 
 export interface BotonTablero {
   id: string
@@ -491,6 +491,8 @@ export interface BotonTablero {
   accion?: string
   /** temporizador: duración. */
   minutos?: number
+  /** submenu: los botones de adentro (se muestran en media pantalla; destino = la app que se abre al entrar). */
+  hijos?: BotonTablero[]
 }
 
 export async function leerTablero(): Promise<BotonTablero[]> {
@@ -528,4 +530,19 @@ export async function ejecutarBoton(id: string, confirmado = false): Promise<Res
   } catch {
     return { ok: false, error: 'no hay conexión con la PC' }
   }
+}
+
+export interface EstadoMusica {
+  /** playing | paused | stopped | ninguna (nada suena o la PC no lo informa). */
+  estado: string
+  titulo: string
+  artista: string
+  app?: string
+}
+
+/** Qué suena en la PC ahora (Windows lo informa para Spotify y otros reproductores). */
+export async function leerMusica(): Promise<EstadoMusica> {
+  const r = await fetch('/api/musica', { cache: 'no-store' })
+  if (!r.ok) throw new Error('musica ' + r.status)
+  return r.json()
 }

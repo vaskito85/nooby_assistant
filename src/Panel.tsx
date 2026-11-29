@@ -64,6 +64,122 @@ function temaNuevo() {
   return 'nooby-' + [...b].map((x) => x.toString(36).padStart(2, '0')).join('')
 }
 
+function botonNuevo(tipo: TipoBoton): BotonTablero {
+  const base = { id: '', tipo, nombre: 'Nuevo', icono: '🔘' }
+  if (tipo === 'abrir') return { ...base, nombre: 'Abrir…', destino: 'notepad.exe', icono: '📂' }
+  if (tipo === 'medio') return { ...base, nombre: 'Play / pausa', tecla: 'playpause', icono: '⏯️' }
+  if (tipo === 'sistema') return { ...base, nombre: 'Bloquear PC', accion: 'bloquear', icono: '🔒' }
+  if (tipo === 'temporizador') return { ...base, nombre: '10 min', minutos: 10, icono: '⏱️' }
+  if (tipo === 'submenu') return { ...base, nombre: 'Mi app', icono: '📂', destino: '', hijos: [] }
+  if (tipo === 'clima') return { ...base, nombre: 'Clima', icono: '🌦️' }
+  return { ...base, nombre: 'Impresoras', icono: '🖨️' }
+}
+
+/** Lista editable de botones. Un submenú se edita con otra lista adentro (solo un nivel). */
+function EditorBotones({ lista, cambiar, probar, anidado }: { lista: BotonTablero[]; cambiar: (l: BotonTablero[]) => void; probar: (b: BotonTablero) => void; anidado?: boolean }) {
+  const [tipoNuevo, setTipoNuevo] = useState<TipoBoton>('abrir')
+  const poner = (i: number, c: Partial<BotonTablero>) => cambiar(lista.map((b, k) => (k === i ? { ...b, ...c } : b)))
+  const mover = (i: number, d: number) => {
+    const j = i + d
+    if (j < 0 || j >= lista.length) return
+    const n = [...lista]
+    ;[n[i], n[j]] = [n[j], n[i]]
+    cambiar(n)
+  }
+  return (
+    <>
+      {lista.map((b, i) => (
+        <div key={b.id + '-' + i} className={'pn-tarjeta pn-boton' + (anidado ? ' pn-anidado' : '')}>
+          <div className="pn-fila pn-busca">
+            <input className="pn-input pn-icono" value={b.icono} maxLength={8} aria-label="Ícono" onChange={(e) => poner(i, { icono: e.target.value })} />
+            <input className="pn-input" value={b.nombre} maxLength={24} aria-label="Nombre" onChange={(e) => poner(i, { nombre: e.target.value })} />
+          </div>
+          {b.tipo === 'abrir' && (
+            <label className="pn-campo">
+              <span>Qué abre (programa, página web o carpeta)</span>
+              <input className="pn-input" value={b.destino ?? ''} onChange={(e) => poner(i, { destino: e.target.value })} placeholder="calc.exe · https://… · C:\Proyectos · spotify:" />
+            </label>
+          )}
+          {b.tipo === 'submenu' && (
+            <>
+              <label className="pn-campo">
+                <span>App que se abre al entrar (opcional)</span>
+                <input className="pn-input" value={b.destino ?? ''} onChange={(e) => poner(i, { destino: e.target.value })} placeholder="spotify: · C:\Programas\app.exe" />
+              </label>
+              <p className="pn-ayuda">Al tocarlo, el celu muestra la cara en media pantalla y estos botones en la otra media.</p>
+              <EditorBotones lista={b.hijos ?? []} cambiar={(h) => poner(i, { hijos: h })} probar={probar} anidado />
+            </>
+          )}
+          {b.tipo === 'medio' && (
+            <label className="pn-campo">
+              <span>Tecla</span>
+              <select className="pn-input" value={b.tecla} onChange={(e) => poner(i, { tecla: e.target.value })}>
+                <option value="playpause">Play / pausa</option>
+                <option value="siguiente">Siguiente canción</option>
+                <option value="anterior">Canción anterior</option>
+                <option value="vol_mas">Subir el volumen</option>
+                <option value="vol_menos">Bajar el volumen</option>
+                <option value="silencio">Silenciar</option>
+              </select>
+            </label>
+          )}
+          {b.tipo === 'sistema' && (
+            <label className="pn-campo">
+              <span>Acción</span>
+              <select className="pn-input" value={b.accion} onChange={(e) => poner(i, { accion: e.target.value })}>
+                <option value="bloquear">Bloquear la PC</option>
+                <option value="pantalla_off">Apagar la pantalla</option>
+                <option value="suspender">Suspender (pide confirmar en el celu)</option>
+                <option value="apagar">Apagar la PC (pide confirmar en el celu)</option>
+              </select>
+            </label>
+          )}
+          {b.tipo === 'temporizador' && (
+            <label className="pn-campo">
+              <span>Minutos</span>
+              <input className="pn-input" type="number" min={1} max={600} value={b.minutos ?? 5} onChange={(e) => poner(i, { minutos: Math.max(1, Number(e.target.value) || 1) })} />
+            </label>
+          )}
+          {(b.tipo === 'impresoras' || b.tipo === 'clima') && <p className="pn-ayuda">{b.tipo === 'impresoras' ? 'Muestra y lee el estado de las impresoras.' : 'Muestra y lee el clima.'}</p>}
+          <div className="pn-fila">
+            <button className="pn-ficha" onClick={() => mover(i, -1)} disabled={i === 0} aria-label="Subir">
+              ↑
+            </button>
+            <button className="pn-ficha" onClick={() => mover(i, 1)} disabled={i === lista.length - 1} aria-label="Bajar">
+              ↓
+            </button>
+            {(b.tipo === 'abrir' || b.tipo === 'medio' || b.tipo === 'sistema' || (b.tipo === 'submenu' && b.destino)) && b.id && (
+              <button className="pn-ficha" onClick={() => probar(b)} title="Se prueba lo guardado: guardá antes si cambiaste algo">
+                ▶ Probar
+              </button>
+            )}
+            <button className="pn-ficha" onClick={() => cambiar(lista.filter((_, k) => k !== i))}>
+              ✕ Sacar
+            </button>
+          </div>
+        </div>
+      ))}
+      <div className={'pn-tarjeta' + (anidado ? ' pn-anidado' : '')}>
+        <h3>{anidado ? 'Agregar un botón a este submenú' : 'Agregar un botón'}</h3>
+        <div className="pn-fila pn-busca">
+          <select className="pn-input" value={tipoNuevo} onChange={(e) => setTipoNuevo(e.target.value as TipoBoton)}>
+            <option value="abrir">Abrir un programa, página o carpeta</option>
+            {!anidado && <option value="submenu">Submenú de una app (Spotify, etc.)</option>}
+            <option value="medio">Música y volumen</option>
+            <option value="sistema">Sistema (bloquear, suspender…)</option>
+            <option value="temporizador">Temporizador</option>
+            <option value="impresoras">Estado de las impresoras</option>
+            <option value="clima">Clima</option>
+          </select>
+          <button className="pn-btn secundario" onClick={() => cambiar([...lista, botonNuevo(tipoNuevo)])}>
+            Agregar
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}
+
 /**
  * Panel de ajustes (`/#/panel`). Se abre en la PC. Hay dos modos:
  *  - local: lo sirve el servidor de la PC (USB). Guarda ahí y el celu lo recibe por el cable.
@@ -91,7 +207,6 @@ export function Panel() {
   // Tablero de botones
   const [botonesEd, setBotonesEd] = useState<BotonTablero[]>([])
   const [notaTablero, setNotaTablero] = useState('')
-  const [tipoNuevo, setTipoNuevo] = useState<TipoBoton>('abrir')
   // Listas
   const [listas, setListas] = useState<ListaVista[]>([])
   const [nuevoItem, setNuevoItem] = useState<Record<string, string>>({})
@@ -282,15 +397,6 @@ export function Panel() {
   useEffect(() => {
     if (modo === 'local' && seccion === 'tablero') void traerTablero()
   }, [modo, seccion])
-  const cambiarBoton = (i: number, cambio: Partial<BotonTablero>) => setBotonesEd((l) => l.map((b, k) => (k === i ? { ...b, ...cambio } : b)))
-  const moverBoton = (i: number, d: number) =>
-    setBotonesEd((l) => {
-      const j = i + d
-      if (j < 0 || j >= l.length) return l
-      const n = [...l]
-      ;[n[i], n[j]] = [n[j], n[i]]
-      return n
-    })
   const guardarBotones = async () => {
     try {
       setBotonesEd(await guardarTablero(botonesEd))
@@ -303,16 +409,6 @@ export function Panel() {
     const r = await ejecutarBoton(b.id, b.tipo === 'sistema' && (b.accion === 'suspender' || b.accion === 'apagar') ? window.confirm('¿Probar "' + b.nombre + '" de verdad en esta PC?') : false)
     setNotaTablero(r.ok ? 'Probado: ' + b.nombre : 'No anduvo: ' + (r.error ?? 'error'))
   }
-  const botonNuevo = (tipo: TipoBoton): BotonTablero => {
-    const base = { id: '', tipo, nombre: 'Nuevo', icono: '🔘' }
-    if (tipo === 'abrir') return { ...base, nombre: 'Abrir…', destino: 'notepad.exe', icono: '📂' }
-    if (tipo === 'medio') return { ...base, nombre: 'Play / pausa', tecla: 'playpause', icono: '⏯️' }
-    if (tipo === 'sistema') return { ...base, nombre: 'Bloquear PC', accion: 'bloquear', icono: '🔒' }
-    if (tipo === 'temporizador') return { ...base, nombre: '10 min', minutos: 10, icono: '⏱️' }
-    if (tipo === 'clima') return { ...base, nombre: 'Clima', icono: '🌦️' }
-    return { ...base, nombre: 'Impresoras', icono: '🖨️' }
-  }
-
   const traerListas = async () => {
     try {
       setListas(await leerListas())
@@ -587,86 +683,7 @@ export function Panel() {
                     {estado && <p className="pn-nota">{estado}</p>}
                   </div>
 
-                  {botonesEd.map((b, i) => (
-                    <div key={b.id + '-' + i} className="pn-tarjeta pn-boton">
-                      <div className="pn-fila pn-busca">
-                        <input className="pn-input pn-icono" value={b.icono} maxLength={8} aria-label="Ícono" onChange={(e) => cambiarBoton(i, { icono: e.target.value })} />
-                        <input className="pn-input" value={b.nombre} maxLength={24} aria-label="Nombre" onChange={(e) => cambiarBoton(i, { nombre: e.target.value })} />
-                      </div>
-                      {b.tipo === 'abrir' && (
-                        <label className="pn-campo">
-                          <span>Qué abre (programa, página web o carpeta)</span>
-                          <input className="pn-input" value={b.destino ?? ''} onChange={(e) => cambiarBoton(i, { destino: e.target.value })} placeholder="calc.exe · https://… · C:\Proyectos · spotify:" />
-                        </label>
-                      )}
-                      {b.tipo === 'medio' && (
-                        <label className="pn-campo">
-                          <span>Tecla</span>
-                          <select className="pn-input" value={b.tecla} onChange={(e) => cambiarBoton(i, { tecla: e.target.value })}>
-                            <option value="playpause">Play / pausa</option>
-                            <option value="siguiente">Siguiente canción</option>
-                            <option value="anterior">Canción anterior</option>
-                            <option value="vol_mas">Subir el volumen</option>
-                            <option value="vol_menos">Bajar el volumen</option>
-                            <option value="silencio">Silenciar</option>
-                          </select>
-                        </label>
-                      )}
-                      {b.tipo === 'sistema' && (
-                        <label className="pn-campo">
-                          <span>Acción</span>
-                          <select className="pn-input" value={b.accion} onChange={(e) => cambiarBoton(i, { accion: e.target.value })}>
-                            <option value="bloquear">Bloquear la PC</option>
-                            <option value="pantalla_off">Apagar la pantalla</option>
-                            <option value="suspender">Suspender (pide confirmar en el celu)</option>
-                            <option value="apagar">Apagar la PC (pide confirmar en el celu)</option>
-                          </select>
-                        </label>
-                      )}
-                      {b.tipo === 'temporizador' && (
-                        <label className="pn-campo">
-                          <span>Minutos</span>
-                          <input className="pn-input" type="number" min={1} max={600} value={b.minutos ?? 5} onChange={(e) => cambiarBoton(i, { minutos: Math.max(1, Number(e.target.value) || 1) })} />
-                        </label>
-                      )}
-                      {(b.tipo === 'impresoras' || b.tipo === 'clima') && (
-                        <p className="pn-ayuda">{b.tipo === 'impresoras' ? 'Muestra y lee el estado de las impresoras.' : 'Muestra y lee el clima.'}</p>
-                      )}
-                      <div className="pn-fila">
-                        <button className="pn-ficha" onClick={() => moverBoton(i, -1)} disabled={i === 0} aria-label="Subir">
-                          ↑
-                        </button>
-                        <button className="pn-ficha" onClick={() => moverBoton(i, 1)} disabled={i === botonesEd.length - 1} aria-label="Bajar">
-                          ↓
-                        </button>
-                        {(b.tipo === 'abrir' || b.tipo === 'medio' || b.tipo === 'sistema') && b.id && (
-                          <button className="pn-ficha" onClick={() => void probarBoton(b)} title="Se prueba lo guardado: guardá antes si cambiaste algo">
-                            ▶ Probar
-                          </button>
-                        )}
-                        <button className="pn-ficha" onClick={() => setBotonesEd((l) => l.filter((_, k) => k !== i))}>
-                          ✕ Sacar
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-
-                  <div className="pn-tarjeta">
-                    <h3>Agregar un botón</h3>
-                    <div className="pn-fila pn-busca">
-                      <select className="pn-input" value={tipoNuevo} onChange={(e) => setTipoNuevo(e.target.value as TipoBoton)}>
-                        <option value="abrir">Abrir un programa, página o carpeta</option>
-                        <option value="medio">Música y volumen</option>
-                        <option value="sistema">Sistema (bloquear, suspender…)</option>
-                        <option value="temporizador">Temporizador</option>
-                        <option value="impresoras">Estado de las impresoras</option>
-                        <option value="clima">Clima</option>
-                      </select>
-                      <button className="pn-btn secundario" onClick={() => setBotonesEd((l) => [...l, botonNuevo(tipoNuevo)])}>
-                        Agregar
-                      </button>
-                    </div>
-                  </div>
+                  <EditorBotones lista={botonesEd} cambiar={setBotonesEd} probar={(b) => void probarBoton(b)} />
 
                   <div className="pn-fila">
                     <button className="pn-btn primario grande" onClick={() => void guardarBotones()}>

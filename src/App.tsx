@@ -24,7 +24,7 @@ import { callar, desbloquear, hablar, sonar, type Sonido } from './lib/audio'
 import { frase, pedirClima, type Clima } from './lib/clima'
 import { escenaClima } from './lib/escenas'
 import { aplicarRemota, cargarAjustes, guardarAjustes, limpiarLlamadas, temaConfig, type Ajustes } from './lib/config'
-import { type BotonTablero, ejecutarBoton, leerTablero, accionLista, leerListas, guardarBitacora, quitarUltimasBitacora, charlarIA, transcribirAudio, conectarLocal, estadoLocal, cancelarAgendaServidor, cancelarPedidoFoto, crearAgenda, guardarConfigLocal, leerAgenda, leerImpresoras, pedirFoto, urlFoto, type AgendaItem } from './lib/canalLocal'
+import { type BotonTablero, ejecutarBoton, leerMusica, leerTablero, accionLista, leerListas, guardarBitacora, quitarUltimasBitacora, charlarIA, transcribirAudio, conectarLocal, estadoLocal, cancelarAgendaServidor, cancelarPedidoFoto, crearAgenda, guardarConfigLocal, leerAgenda, leerImpresoras, pedirFoto, urlFoto, type AgendaItem } from './lib/canalLocal'
 import { conectarNtfy } from './lib/ntfy'
 import { Presencia } from './lib/presencia'
 import { Sentado } from './lib/sentado'
@@ -96,6 +96,10 @@ export function App() {
   // Modo tablero: botones (los arma el panel de la PC) y tres pantallas: solo botones, mitad cara y mitad botones, y la cara de fondo.
   const [botones, setBotones] = useState<BotonTablero[]>([])
   const [pantalla, setPantalla] = useState<'tablero' | 'mixto' | 'descanso'>('tablero')
+  // Submenú abierto (por ejemplo Spotify): media pantalla con la cara (que baila si suena música) y media con sus botones.
+  const [submenuId, setSubmenuId] = useState<string | null>(null)
+  const [musica, setMusica] = useState<{ estado: string; titulo: string; artista: string }>({ estado: 'ninguna', titulo: '', artista: '' })
+  const submenu = submenuId ? (botones.find((b) => b.id === submenuId && b.tipo === 'submenu') ?? null) : null
   const [mensajeTablero, setMensajeTablero] = useState('')
   const [confirmando, setConfirmando] = useState<BotonTablero | null>(null)
   const ultimoToque = useRef(Date.now())
@@ -545,11 +549,33 @@ export function App() {
     if (modoTablero) void cargarBotones()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modoTablero, fase])
+  // Mientras hay un submenú abierto se le pregunta a la PC qué suena (para bailar y mostrar el título).
+  useEffect(() => {
+    if (!submenu) {
+      setMusica({ estado: 'ninguna', titulo: '', artista: '' })
+      return
+    }
+    let vivo = true
+    const traer = () =>
+      leerMusica()
+        .then((m) => vivo && setMusica(m))
+        .catch(() => undefined)
+    void traer()
+    const id = window.setInterval(traer, 2000)
+    return () => {
+      vivo = false
+      window.clearInterval(id)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submenuId])
   useEffect(() => {
     if (!modoTablero) return
     const id = window.setInterval(() => {
       const min = ajustesRef.current.descansoMin
-      if (min > 0 && Date.now() - ultimoToque.current > min * 60_000) setPantalla((p) => (p === 'descanso' ? p : 'descanso'))
+      if (min > 0 && Date.now() - ultimoToque.current > min * 60_000) {
+        setSubmenuId(null)
+        setPantalla((p) => (p === 'descanso' ? p : 'descanso'))
+      }
     }, 10_000)
     return () => window.clearInterval(id)
   }, [modoTablero])
@@ -945,6 +971,9 @@ export function App() {
           avisarTablero('Temporizador de ' + (b.minutos ?? 5) + ' min')
         })
         .catch(() => avisarTablero('No pude poner el temporizador'))
+    } else if (b.tipo === 'submenu') {
+      setSubmenuId(b.id)
+      if (b.destino) mandarBoton(b) // entrar abre la app (Spotify)
     } else if (b.tipo === 'sistema' && (b.accion === 'suspender' || b.accion === 'apagar')) setConfirmando(b) // estas dos piden confirmar
     else mandarBoton(b)
   }
@@ -1382,7 +1411,9 @@ export function App() {
       ? 'alerta'
       : enojado
         ? 'enojado'
-        : hablando
+        : modoTablero && submenu && !aviso && !vista && musica.estado === 'playing'
+          ? 'baile'
+          : hablando
           ? 'hablando'
           : gesto
             ? gesto
@@ -1423,7 +1454,7 @@ export function App() {
   const fotoAviso = aviso?.sonido === 'alarma' ? elegirFoto(fotos, aviso.en ?? 0, aviso.impresora) : null
 
   return (
-    <main className={`app pantalla${enTablero && pantalla === 'tablero' ? ' una-columna' : ''}${enTablero && pantalla === 'descanso' ? ' una-columna descanso' : ''}`} onPointerDown={seguirDedo}>
+    <main className={`app pantalla${enTablero && pantalla === 'tablero' && !submenu ? ' una-columna' : ''}${enTablero && pantalla === 'descanso' ? ' una-columna descanso' : ''}`} onPointerDown={seguirDedo}>
       <video ref={videoRef} className="video-oculto" playsInline muted />
 
       {fase === 'inicio' ? (
@@ -1439,12 +1470,12 @@ export function App() {
           )}
         </button>
       ) : (
-        enTablero && pantalla === 'tablero' ? (
+        enTablero && pantalla === 'tablero' && !submenu ? (
           // Pantalla completa de botones; la cara es un botón más.
           <section className="lado-tablero">
             <Tablero botones={botones} informe={informe} alPulsar={pulsarBoton} cara={() => setPantalla('mixto')} mensaje={mensajeTablero} />
           </section>
-        ) : enTablero && pantalla === 'descanso' ? (
+        ) : enTablero && pantalla === 'descanso' && !submenu ? (
           // Descanso: la cara de fondo (acá van las animaciones).
           <section className="lado-descanso">
             <Cara humor={humor} alTocar={alTocarCara} />
@@ -1453,7 +1484,7 @@ export function App() {
         <>
           {/* Un lado: la cara, siempre en el mismo lugar y del mismo tamaño. */}
           <section className="lado-cara">
-            {enTablero && pantalla === 'mixto' && (
+            {enTablero && pantalla === 'mixto' && !submenu && (
               <button className="volver-tablero" onClick={() => setPantalla('tablero')} aria-label="Ver solo los botones">
                 ⤢
               </button>
@@ -1481,7 +1512,23 @@ export function App() {
 
           {/* El otro lado: zonas fijas, así nada se corre cuando cambia el contenido. */}
           <section className="lado-info">
-            {enTablero && pantalla === 'mixto' ? (
+            {enTablero && submenu ? (
+              <Tablero
+                compacto
+                botones={submenu.hijos ?? []}
+                informe={informe}
+                alPulsar={pulsarBoton}
+                atras={() => setSubmenuId(null)}
+                cabecera={
+                  musica.estado === 'playing'
+                    ? '♪ ' + (musica.titulo ? musica.titulo + (musica.artista ? ' — ' + musica.artista : '') : 'Sonando…')
+                    : musica.estado === 'paused'
+                      ? 'En pausa' + (musica.titulo ? ': ' + musica.titulo : '')
+                      : submenu.nombre
+                }
+                mensaje={mensajeTablero}
+              />
+            ) : enTablero && pantalla === 'mixto' ? (
               <Tablero compacto botones={botones} informe={informe} alPulsar={pulsarBoton} mensaje={mensajeTablero} />
             ) : (
               <>

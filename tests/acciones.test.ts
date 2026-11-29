@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-ignore — módulo .mjs del servidor, sin tipos
-import { ACCIONES_SISTEMA, BOTONES_DE_FABRICA, crearAcciones, TECLAS, validarBotones } from '../servidor/acciones.mjs'
+import { ACCIONES_SISTEMA, BOTONES_DE_FABRICA, buscarBoton, crearAcciones, TECLAS, validarBotones } from '../servidor/acciones.mjs'
 
 type Llamada = { cmd: string; args: string[]; env?: Record<string, string> }
 
@@ -13,23 +13,45 @@ function falsos(falla = false) {
     llamadas.push({ cmd, args, env: op.env })
     cb(falla ? new Error('no existe') : null)
   }
+  let alDato: ((d: string) => void) | null = null
+  let respuestaMusica = '{"estado":"playing","titulo":"Canción","artista":"Artista","app":"Spotify"}'
   const lanzar = () => {
     lanzados++
-    return { killed: false, exitCode: null, on: () => undefined, kill: () => undefined, stdin: { write: (t: string) => lineas.push(t.trim()) } }
+    return {
+      killed: false,
+      exitCode: null,
+      on: () => undefined,
+      kill: () => undefined,
+      stdout: { setEncoding: () => undefined, on: (_e: string, f: (d: string) => void) => (alDato = f) },
+      stdin: {
+        write: (t: string) => {
+          lineas.push(t.trim())
+          if (t.trim() === 'musica') setTimeout(() => alDato?.(respuestaMusica + '\n'), 0)
+        },
+      },
+    }
   }
-  return { llamadas, lineas, ejecutarArchivo, lanzar, lanzados: () => lanzados }
+  return { llamadas, lineas, ejecutarArchivo, lanzar, lanzados: () => lanzados, responderMusica: (j: string) => (respuestaMusica = j) }
 }
 
 describe('botones de fábrica', () => {
-  it('son válidos, con IDs únicos', () => {
+  it('son válidos, con IDs únicos en todo el tablero (también los de adentro de los submenús)', () => {
     const v = validarBotones(BOTONES_DE_FABRICA)
     expect(v.error).toBeUndefined()
     expect(v.botones).toHaveLength(BOTONES_DE_FABRICA.length)
-    expect(new Set(v.botones.map((b: { id: string }) => b.id)).size).toBe(v.botones.length)
+    const todos = v.botones.flatMap((b: { id: string; hijos?: { id: string }[] }) => [b.id, ...(b.hijos ?? []).map((h) => h.id)])
+    expect(new Set(todos).size).toBe(todos.length)
   })
-  it('incluyen lo que pediste: impresoras, calculadora, música y los controles', () => {
-    const tipos = BOTONES_DE_FABRICA.map((b: { tecla?: string; id: string }) => b.tecla ?? b.id)
-    for (const x of ['impresoras', 'calc', 'spotify', 'playpause', 'siguiente', 'anterior', 'vol_mas', 'vol_menos', 'suspender', 'apagar']) expect(tipos).toContain(x)
+  it('incluyen lo que pediste: impresoras, calculadora, Spotify con sus controles adentro y el sistema', () => {
+    const ids = BOTONES_DE_FABRICA.map((b: { id: string }) => b.id)
+    for (const x of ['impresoras', 'calc', 'spotify', 'clima', 'suspender', 'apagar']) expect(ids).toContain(x)
+    const spotify = BOTONES_DE_FABRICA.find((b: { id: string }) => b.id === 'spotify')
+    expect(spotify.tipo).toBe('submenu')
+    expect(spotify.destino).toBe('spotify:')
+    expect(spotify.hijos.map((h: { tecla: string }) => h.tecla)).toEqual(['anterior', 'playpause', 'siguiente', 'vol_menos', 'vol_mas', 'silencio'])
+  })
+  it('los controles de música ya no están sueltos: viven en el submenú', () => {
+    expect(BOTONES_DE_FABRICA.filter((b: { tipo: string }) => b.tipo === 'medio')).toHaveLength(0)
   })
 })
 
@@ -155,5 +177,70 @@ describe('crearAcciones', () => {
 
   it('las acciones de sistema conocidas son exactamente cuatro', () => {
     expect(ACCIONES_SISTEMA).toEqual(['bloquear', 'pantalla_off', 'suspender', 'apagar'])
+  })
+})
+
+describe('submenús', () => {
+  const sub = { tipo: 'submenu', nombre: 'Música', icono: '🎵', destino: 'spotify:', hijos: [{ tipo: 'medio', nombre: 'Play', tecla: 'playpause' }] }
+
+  it('validan sus botones de adentro y les generan ID', () => {
+    const v = validarBotones([sub])
+    expect(v.error).toBeUndefined()
+    expect(v.botones[0].hijos[0]).toMatchObject({ tipo: 'medio', tecla: 'playpause' })
+    expect(v.botones[0].hijos[0].id).toMatch(/^b[0-9a-f]{6}$/)
+    expect(v.botones[0].destino).toBe('spotify:')
+  })
+  it('el destino es opcional', () => {
+    const { destino: _d, ...sinDestino } = sub
+    expect(validarBotones([sinDestino]).botones[0].destino).toBeUndefined()
+  })
+  it('un submenú no puede tener otro adentro, ni hijos inválidos, ni demasiados', () => {
+    expect(validarBotones([{ ...sub, hijos: [sub] }]).error).toMatch(/dentro de otro/)
+    expect(validarBotones([{ ...sub, hijos: [{ tipo: 'medio', nombre: 'x', tecla: 'rara' }] }]).error).toMatch(/tecla/)
+    expect(validarBotones([{ ...sub, hijos: 'no' }]).error).toMatch(/necesita sus botones/)
+    expect(validarBotones([{ ...sub, hijos: Array.from({ length: 17 }, () => ({ tipo: 'medio', nombre: 'x', tecla: 'playpause' })) }]).error).toMatch(/demasiados/)
+    expect(validarBotones([{ ...sub, destino: 'a"b' }]).error).toMatch(/destino/)
+  })
+  it('un ID repetido entre un submenú y un botón de afuera se arregla', () => {
+    const v = validarBotones([{ ...sub, id: 'a', hijos: [{ id: 'dup', tipo: 'medio', nombre: 'x', tecla: 'playpause' }] }, { id: 'dup', tipo: 'clima', nombre: 'Clima' }])
+    expect(v.botones[1].id).not.toBe(v.botones[0].hijos[0].id)
+  })
+  it('buscarBoton encuentra por ID también adentro de los submenús', () => {
+    const v = validarBotones([{ ...sub, id: 'musica', hijos: [{ id: 'pp', tipo: 'medio', nombre: 'Play', tecla: 'playpause' }] }])
+    expect(buscarBoton(v.botones, 'musica').nombre).toBe('Música')
+    expect(buscarBoton(v.botones, 'pp').tecla).toBe('playpause')
+    expect(buscarBoton(v.botones, 'zzz')).toBeNull()
+  })
+  it('entrar a un submenú abre su app; sin destino no hace nada', async () => {
+    const f = falsos()
+    const a = crearAcciones({ plataforma: 'win32', ejecutarArchivo: f.ejecutarArchivo, lanzar: f.lanzar })
+    expect((await a.ejecutar({ tipo: 'submenu', destino: 'spotify:' })).ok).toBe(true)
+    expect(f.llamadas[0].env?.NOOBY_DESTINO).toBe('spotify:')
+    expect((await a.ejecutar({ tipo: 'submenu' })).ok).toBe(true)
+    expect(f.llamadas).toHaveLength(1)
+  })
+})
+
+describe('música (lo que suena en la PC)', () => {
+  it('lee el estado, título y artista', async () => {
+    const f = falsos()
+    const a = crearAcciones({ plataforma: 'win32', ejecutarArchivo: f.ejecutarArchivo, lanzar: f.lanzar })
+    expect(await a.musica()).toEqual({ estado: 'playing', titulo: 'Canción', artista: 'Artista', app: 'Spotify' })
+    expect(f.lineas).toContain('musica')
+  })
+  it('reutiliza el mismo PowerShell', async () => {
+    const f = falsos()
+    const a = crearAcciones({ plataforma: 'win32', ejecutarArchivo: f.ejecutarArchivo, lanzar: f.lanzar })
+    await a.musica()
+    await a.musica()
+    expect(f.lanzados()).toBe(1)
+  })
+  it('una respuesta rota o fuera de Windows da "ninguna" y no tira error', async () => {
+    const f = falsos()
+    f.responderMusica('esto no es json')
+    const a = crearAcciones({ plataforma: 'win32', ejecutarArchivo: f.ejecutarArchivo, lanzar: f.lanzar })
+    expect((await a.musica()).estado).toBe('ninguna')
+    const b = crearAcciones({ plataforma: 'linux', ejecutarArchivo: f.ejecutarArchivo, lanzar: f.lanzar })
+    expect((await b.musica()).estado).toBe('ninguna')
   })
 })
