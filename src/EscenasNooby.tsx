@@ -60,7 +60,7 @@ function Parpadear({ valores, dur, demora = 0 }: { valores: number[]; dur: numbe
 // Origen: la base del cuello. La cabeza queda arriba (hasta y = -98), el torso abajo (hasta y = 56), las caderas en y = 52 y los hombros en y = 10.
 type Boca = 'sonrisa' | 'abierta' | 'o'
 
-function Cabeza({ gafas = false, boca = 'sonrisa', dormida = false, extra, anima, quieta = false }: { gafas?: boolean; boca?: Boca; dormida?: boolean; extra?: ReactNode; anima?: ReactNode; quieta?: boolean }) {
+function Cabeza({ gafas = false, boca = 'sonrisa', dormida = false, extra, anima, quieta = false, mira = [0, 0] }: { gafas?: boolean; boca?: Boca; dormida?: boolean; extra?: ReactNode; anima?: ReactNode; quieta?: boolean; mira?: [number, number] }) {
   return (
     <g>
       {/* la cabeza se ladea un poquito, como si respirara (alrededor del cuello) */}
@@ -81,12 +81,15 @@ function Cabeza({ gafas = false, boca = 'sonrisa', dormida = false, extra, anima
           <>
             <ellipse cx="-24" cy="-8" rx="13" ry="15" fill="#eef4ff" />
             <ellipse cx="24" cy="-8" rx="13" ry="15" fill="#eef4ff" />
-            <circle cx="-22" cy="-6" r="8.5" fill={TEAL} />
-            <circle cx="26" cy="-6" r="8.5" fill={TEAL} />
-            <circle cx="-22" cy="-6" r="4.2" fill="#0b1224" />
-            <circle cx="26" cy="-6" r="4.2" fill="#0b1224" />
-            <circle cx="-25" cy="-10" r="2.6" fill="#fff" />
-            <circle cx="23" cy="-10" r="2.6" fill="#fff" />
+            {/* hacia dónde mira (dx, dy) */}
+            <g transform={`translate(${mira[0]} ${mira[1]})`}>
+              <circle cx="-22" cy="-6" r="8.5" fill={TEAL} />
+              <circle cx="26" cy="-6" r="8.5" fill={TEAL} />
+              <circle cx="-22" cy="-6" r="4.2" fill="#0b1224" />
+              <circle cx="26" cy="-6" r="4.2" fill="#0b1224" />
+              <circle cx="-25" cy="-10" r="2.6" fill="#fff" />
+              <circle cx="23" cy="-10" r="2.6" fill="#fff" />
+            </g>
             <g fill={PLACA}>
               <ellipse cx="-24" cy="-8" rx="14" ry="16" opacity="0">
                 <Parpadear valores={[0, 0, 1, 0, 0]} dur={4.2} />
@@ -768,8 +771,213 @@ function Baile() {
   )
 }
 
+/** Tarde de hamaca entre dos palmeras: se mece despacito, con las manos detrás de la cabeza y los ojitos cerrados un rato. */
+function Hamaca() {
+  const palma = (x: number, y: number, demora: number) => (
+    <g transform={`translate(${x} ${y})`}>
+      <g>
+        <Rotar v={[-2, 2, -2]} dur={5} demora={demora} />
+        {[-150, -112, -74, -36, 6, 36, 68].map((a) => (
+          <ellipse key={a} cx="36" cy="0" rx="40" ry="11" transform={`rotate(${a})`} fill={a % 3 === 0 ? '#15803d' : '#16a34a'} />
+        ))}
+        <circle cx="0" cy="6" r="6" fill="#92400e" />
+        <circle cx="10" cy="10" r="5" fill="#78350f" />
+      </g>
+    </g>
+  )
+  const tela = 'M74 164 Q250 336 426 164'
+  return (
+    <Marco fondo="#fcd9a8">
+      <rect width="500" height="190" fill="#fde68a" />
+      <circle cx="360" cy="268" r="38" fill="#fb923c" />
+      <Nube x={330} y={92} k={0.8} color="#fff7ed" dur={14} />
+      <Nube x={150} y={60} k={0.6} color="#fff7ed" dur={11} demora={2} />
+      <rect y="284" width="500" height="70" fill="#38bdf8" />
+      <path d="M0 300 q30 -8 60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0" fill="none" stroke="#fff" strokeWidth="3" opacity="0.5" />
+      <rect y="346" width="500" height="60" fill="#fcd34d" />
+      <path d="M40 352 Q58 250 70 156" fill="none" stroke="#92400e" strokeWidth="16" strokeLinecap="round" />
+      <path d="M460 352 Q442 250 430 156" fill="none" stroke="#92400e" strokeWidth="16" strokeLinecap="round" />
+      {/* la hamaca (con Nooby adentro) se mece */}
+      <g>
+        <Rotar v={[-1.8, 1.8, -1.8]} dur={6} cx={250} cy={160} />
+        <path d={tela} fill="none" stroke="#f97316" strokeWidth="24" strokeLinecap="round" />
+        <path d={tela} fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="10 14" opacity="0.55" />
+        <ellipse cx="180" cy="226" rx="36" ry="13" fill="#fff" stroke="#e2e8f0" strokeWidth="2" />
+        <g transform="translate(190 218) rotate(-80)">
+          <Pierna x={-12} />
+          <Pierna x={12} giro={{ v: [-5, 7, -5], dur: 3.2 }} />
+          <Torso />
+          <Brazo lado={-1} angulo={4} />
+          <Brazo lado={1} angulo={150} />
+        </g>
+        <g transform="translate(190 218)">
+          <Cabeza
+            boca="sonrisa"
+            anima={<Rotar v={[6, 10, 6]} dur={5} />}
+            extra={
+              <g fill={PLACA} opacity="0">
+                <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.3;0.36;0.8;0.86;1" dur="9s" repeatCount="indefinite" />
+                <ellipse cx="-24" cy="-8" rx="15" ry="17" />
+                <ellipse cx="24" cy="-8" rx="15" ry="17" />
+                <path d="M-36 -8 Q-24 -1 -12 -8 M12 -8 Q24 -1 36 -8" fill="none" stroke="#eef4ff" strokeWidth="4" strokeLinecap="round" />
+              </g>
+            }
+          />
+        </g>
+      </g>
+      {palma(70, 152, 0)}
+      {palma(430, 152, 1.5)}
+    </Marco>
+  )
+}
+
+/** Leyendo un libro en el sillón, con la lámpara prendida y la luna en la ventana. De vez en cuando da vuelta la página. */
+function Leer() {
+  return (
+    <Marco fondo="#fde7c7">
+      <rect y="316" width="500" height="90" fill="#b45309" />
+      <ellipse cx="250" cy="356" rx="190" ry="26" fill="#f43f5e" opacity="0.5" />
+      {/* ventana de noche */}
+      <rect x="268" y="40" width="134" height="112" rx="8" fill="#1e3a8a" stroke="#92400e" strokeWidth="7" />
+      <circle cx="350" cy="78" r="16" fill="#f1f5f9" />
+      <circle cx="358" cy="72" r="14" fill="#1e3a8a" />
+      {[0, 1, 2, 3].map((i) => (
+        <circle key={i} cx={[292, 318, 382, 300][i]} cy={[62, 118, 120, 90][i]} r="2" fill="#f8fafc">
+          <Parpadear valores={[0.3, 1, 0.3]} dur={2 + i * 0.5} />
+        </circle>
+      ))}
+      <line x1="335" y1="40" x2="335" y2="152" stroke="#92400e" strokeWidth="5" />
+      {/* estante */}
+      <rect x="18" y="52" width="92" height="204" rx="6" fill="#92400e" />
+      {[0, 1, 2].map((f) => (
+        <g key={f}>
+          <rect x="24" y={58 + f * 66} width="80" height="58" fill="#78350f" />
+          {[0, 1, 2, 3, 4].map((i) => (
+            <rect key={i} x={28 + i * 15} y={f % 2 === 0 ? 68 + f * 66 - (i % 2) * 4 : 64 + f * 66 + (i % 3) * 3} width="12" height={f % 2 === 0 ? 48 + (i % 2) * 4 : 52 - (i % 3) * 3} rx="2" fill={['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7'][(i + f) % 5]} />
+          ))}
+        </g>
+      ))}
+      {/* lámpara de pie */}
+      <circle cx="446" cy="214" r="60" fill="#fde047" opacity="0.22">
+        <animate attributeName="r" values="56;66;56" dur="4s" repeatCount="indefinite" />
+      </circle>
+      <line x1="446" y1="214" x2="446" y2="336" stroke="#44403c" strokeWidth="6" strokeLinecap="round" />
+      <path d="M424 182 H468 L476 218 H416 Z" fill="#fbbf24" stroke="#d97706" strokeWidth="3" strokeLinejoin="round" />
+      <ellipse cx="446" cy="338" rx="22" ry="6" fill="#44403c" />
+      {/* sillón */}
+      <rect x="130" y="172" width="240" height="140" rx="34" fill="#6366f1" />
+      <rect x="112" y="300" width="276" height="44" rx="16" fill="#4f46e5" />
+      <Figura x={250} y={219} bote={{ v: [[0, 0], [0, -1.5], [0, 0]], dur: 3.6 }}>
+        <Pierna x={-12} angulo={-80} />
+        <Pierna x={12} giro={{ v: [-80, -70, -80], dur: 1.6 }} />
+        <Torso />
+        <Brazo lado={-1} angulo={-24} />
+        <Brazo lado={1} angulo={24} />
+        <Cabeza boca="sonrisa" mira={[0, 6]} anima={<Rotar v={[6, 9, 6]} dur={5} />} />
+      </Figura>
+      <rect x="100" y="270" width="36" height="76" rx="14" fill="#4338ca" />
+      <rect x="364" y="270" width="36" height="76" rx="14" fill="#4338ca" />
+      {/* el libro */}
+      <g transform="translate(250 272) rotate(-6)">
+        <rect x="-35" y="-22" width="70" height="46" rx="4" fill="#dc2626" />
+        <rect x="-31" y="-19" width="30" height="38" fill="#fff" />
+        <rect x="1" y="-19" width="30" height="38" fill="#fff" />
+        <g stroke="#cbd5e1" strokeWidth="2" strokeLinecap="round">
+          <path d="M-26 -10 H-6 M-26 -3 H-6 M-26 4 H-6 M-26 11 H-10 M6 -10 H26 M6 -3 H26 M6 4 H20" />
+        </g>
+        <g>
+          <animateTransform attributeName="transform" type="scale" values="1 1;1 1;0 1;-1 1;-1 1;1 1" keyTimes="0;0.55;0.6;0.65;0.99;1" dur="7s" repeatCount="indefinite" />
+          <rect x="0" y="-19" width="31" height="38" fill="#f8fafc" stroke="#e2e8f0" strokeWidth="1.5" />
+        </g>
+        <circle cx="-32" cy="22" r="8" fill={TEAL_CLARO} stroke={TEAL_OSC} strokeWidth="2.5" />
+        <circle cx="32" cy="22" r="8" fill={TEAL_CLARO} stroke={TEAL_OSC} strokeWidth="2.5" />
+      </g>
+    </Marco>
+  )
+}
+
+export interface DatosImpresora {
+  nombre?: string
+  /** 0 a 100; sin dato, la pieza crece en bucle. */
+  progreso?: number
+  /** "faltan 1 h 35 min" */
+  restante?: string
+}
+
+/** Mirando la impresora 3D en el taller: la boquilla va y viene y la pieza crece (con el avance real si se conoce). */
+function MirarImpresora({ datos }: { datos?: DatosImpresora }) {
+  const base = 276
+  const alto = 150
+  const p = datos?.progreso != null ? Math.max(4, Math.min(100, datos.progreso)) : null
+  const hFija = p != null ? (alto * p) / 100 : 0
+  const nombre = (datos?.nombre ?? 'Impresora').slice(0, 14)
+  return (
+    <Marco fondo="#1e293b">
+      <rect y="320" width="500" height="90" fill="#334155" />
+      <rect x="0" y="40" width="500" height="6" fill="#475569" opacity="0.5" />
+      <rect x="0" y="120" width="500" height="3" fill="#475569" opacity="0.35" />
+      {/* la impresora */}
+      <rect x="262" y="84" width="196" height="214" rx="14" fill="#0f172a" stroke="#94a3b8" strokeWidth="5" />
+      <rect x="272" y="94" width="176" height="184" rx="8" fill="#1e293b" />
+      <rect x="276" y="276" width="168" height="14" rx="4" fill="#64748b" />
+      <rect x="418" y="100" width="22" height="22" rx="4" fill="#22c55e" opacity="0.9">
+        <animate attributeName="opacity" values="0.9;0.35;0.9" dur="1.6s" repeatCount="indefinite" />
+      </rect>
+      {/* la pieza */}
+      {p != null ? (
+        <>
+          <rect x="332" y={base - hFija} width="56" height={hFija} fill="#fb923c" />
+          {Array.from({ length: Math.floor(hFija / 8) }, (_, i) => (
+            <line key={i} x1="332" y1={base - 8 * (i + 1)} x2="388" y2={base - 8 * (i + 1)} stroke="#ea580c" strokeWidth="1.5" opacity="0.7" />
+          ))}
+        </>
+      ) : (
+        <rect x="332" y={base - alto} width="56" height={alto} fill="#fb923c">
+          <animate attributeName="y" values={`${base - 12};${base - alto}`} dur="14s" repeatCount="indefinite" />
+          <animate attributeName="height" values={`12;${alto}`} dur="14s" repeatCount="indefinite" />
+        </rect>
+      )}
+      {/* el cabezal: barra y boquilla que van y vienen sobre la pieza */}
+      <g transform={`translate(0 ${p != null ? base - hFija - 18 : 0})`}>
+        {p == null && <animateTransform attributeName="transform" type="translate" values={`0 ${base - 30};0 ${base - alto - 18}`} dur="14s" repeatCount="indefinite" />}
+        <rect x="278" y="-6" width="164" height="8" rx="3" fill="#94a3b8" />
+        <g>
+          <Mover v={[[-26, 0], [26, 0], [-26, 0]]} dur={2.2} />
+          <rect x="344" y="-12" width="28" height="18" rx="4" fill="#38bdf8" />
+          <path d="M353 6 H363 L358 16 Z" fill="#e2e8f0" />
+        </g>
+      </g>
+      {/* avance */}
+      <text x="360" y="318" textAnchor="middle" fill="#e2e8f0" fontSize="20" fontWeight="700">
+        {nombre}
+      </text>
+      <rect x="262" y="330" width="196" height="16" rx="8" fill="#0f172a" stroke="#64748b" strokeWidth="2" />
+      {p != null ? (
+        <rect x="264" y="332" width={Math.max(10, (192 * p) / 100)} height="12" rx="6" fill="#22c55e" />
+      ) : (
+        <rect x="264" y="332" width="40" height="12" rx="6" fill="#22c55e">
+          <animate attributeName="x" values="264;416;264" dur="3s" repeatCount="indefinite" />
+        </rect>
+      )}
+      <text x="360" y="376" textAnchor="middle" fill="#94a3b8" fontSize="18" fontWeight="600">
+        {p != null ? `${Math.round(p)} %${datos?.restante ? ' · ' + datos.restante : ''}` : 'imprimiendo…'}
+      </text>
+      {/* Nooby mirando con la mano en el mentón */}
+      <ellipse cx="140" cy="326" rx="44" ry="8" fill="#0b1224" opacity="0.3" />
+      <Figura x={140} y={196} bote={{ v: [[0, 0], [0, -2], [0, 0]], dur: 3.4 }}>
+        <Pierna x={-12} />
+        <Pierna x={12} />
+        <Torso />
+        <Brazo lado={-1} angulo={8} />
+        <Cabeza boca="sonrisa" mira={[7, 0]} anima={<Rotar v={[4, 8, 4]} dur={4.4} />} />
+        <Brazo lado={1} angulo={146} />
+      </Figura>
+    </Marco>
+  )
+}
+
 /** La escena elegida, en el mismo cuadro que la cara. `dia` cambia el cielo (de noche, estrellas y luna). */
-export function EscenaNooby({ escena, dia = true }: { escena: EscenaNooby; dia?: boolean }) {
+export function EscenaNooby({ escena, dia = true, datos }: { escena: EscenaNooby; dia?: boolean; datos?: DatosImpresora }) {
   return (
     <div className="escena-nooby" data-escena={escena} role="img" aria-label={`Nooby: ${escena}`}>
       {escena === 'playa' ? <Playa dia={dia} /> : null}
@@ -781,6 +989,9 @@ export function EscenaNooby({ escena, dia = true }: { escena: EscenaNooby; dia?:
       {escena === 'mate' ? <Mate /> : null}
       {escena === 'dormir' ? <Dormir /> : null}
       {escena === 'baile' ? <Baile /> : null}
+      {escena === 'hamaca' ? <Hamaca /> : null}
+      {escena === 'leer' ? <Leer /> : null}
+      {escena === 'impresora' ? <MirarImpresora datos={datos} /> : null}
     </div>
   )
 }

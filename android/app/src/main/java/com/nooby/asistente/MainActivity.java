@@ -91,6 +91,9 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.parseColor("#070B16")));
 
+        // Si la web pidió apagar el oído (modo tablero), se recuerda: no se carga el modelo ni se abre el micrófono.
+        if (getPreferences(MODE_PRIVATE).getBoolean("oidoApagado", false)) modoOido = "apagado";
+
         iniciarVoz(null);
 
         web = new WebView(this);
@@ -183,7 +186,7 @@ public class MainActivity extends Activity {
 
     // ---------- oído (Vosk, sin internet) ----------
     private void iniciarOido() {
-        if (servicioVoz != null || iniciandoOido || !concedido(Manifest.permission.RECORD_AUDIO)) return;
+        if ("apagado".equals(modoOido) || servicioVoz != null || iniciandoOido || !concedido(Manifest.permission.RECORD_AUDIO)) return;
         iniciandoOido = true;
         // La primera vez copia el modelo (unos 40 MB) desde el APK a la memoria del celu: tarda unos segundos.
         StorageService.unpack(this, "model-es", "model",
@@ -199,6 +202,7 @@ public class MainActivity extends Activity {
     }
 
     private void arrancarReconocedor() {
+        if ("apagado".equals(modoOido)) return;
         try {
             Recognizer rec = "llamado".equals(modoOido)
                     ? new Recognizer(modelo, FRECUENCIA, gramaticaLlamado)
@@ -222,7 +226,18 @@ public class MainActivity extends Activity {
 
     /** Cambia entre esperar "che nooby" ("llamado") y entender lo que se pide ("libre"). */
     private void cambiarModoOido(String modo, String gramatica) {
+        if ("apagado".equals(modo)) {
+            apagarOido();
+            return;
+        }
         if (!"llamado".equals(modo) && !"libre".equals(modo)) return;
+        if ("apagado".equals(modoOido)) { // se vuelve a encender (modo asistente)
+            getPreferences(MODE_PRIVATE).edit().putBoolean("oidoApagado", false).apply();
+            modoOido = modo;
+            if (modelo == null) iniciarOido();
+            else if (servicioVoz == null) arrancarReconocedor();
+            return;
+        }
         // La gramática solo se acepta si parece una lista JSON de frases (la arma la web con las variantes entrenadas).
         boolean cambioGramatica = gramatica != null && gramatica.startsWith("[") && gramatica.length() < 4000
                 && !gramatica.equals(gramaticaLlamado);
@@ -239,6 +254,21 @@ public class MainActivity extends Activity {
         // Se cierra con un pequeño retraso: así ningún evento pendiente del servicio viejo toca un reconocedor ya cerrado.
         if (vieja != null) ui.postDelayed(vieja::close, 700);
         arrancarReconocedor();
+    }
+
+    /** Apaga el oído del todo (modo tablero): cierra el micrófono y el reconocedor, y no vuelve a abrirlos hasta que la web lo pida. */
+    private void apagarOido() {
+        getPreferences(MODE_PRIVATE).edit().putBoolean("oidoApagado", true).apply();
+        if ("apagado".equals(modoOido) && servicioVoz == null) return;
+        modoOido = "apagado";
+        if (servicioVoz != null) {
+            servicioVoz.detener();
+            oyenteAnterior = servicioVoz;
+            servicioVoz = null;
+        }
+        final Recognizer vieja = recActual;
+        recActual = null;
+        if (vieja != null) ui.postDelayed(vieja::close, 700);
     }
 
     /** Pasa a la web lo que se oyó: {"text": "..."} (frase terminada) o {"partial": "..."} (en curso). */
@@ -498,10 +528,10 @@ public class MainActivity extends Activity {
             });
         }
 
-        /** Versión de este puente: 2 = modoOido(modo, gramatica) y entrenamiento; 3 = además manda el audio de cada frase (nooby-audio). */
+        /** Versión de este puente: 2 = modoOido(modo, gramatica) y entrenamiento; 3 = además manda el audio de cada frase (nooby-audio); 4 = modoOido("apagado") cierra el micrófono. */
         @JavascriptInterface
         public int apiVersion() {
-            return 3;
+            return 4;
         }
 
         @JavascriptInterface

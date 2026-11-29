@@ -26,6 +26,10 @@
 ## Hecho (v0.12.0)
 - [x] Modo tablero (fase 1): botones en el celu (abrir apps, música/volumen, bloquear/suspender/apagar con confirmación, impresoras, clima, temporizadores), tres pantallas (botones / mitad y mitad / cara de fondo), editor en el panel
 
+## Hecho (v0.16.0)
+- [x] APK 0.6.0: en modo tablero el celu apaga del todo el micrófono y Vosk (`modoOido("apagado")`, se recuerda en SharedPreferences; apiVersion 4)
+- [x] Escenas de descanso nuevas: hamaca, leer y mirar la impresora (con el avance real si hay una impresión en curso)
+
 ## Hecho (v0.15.1)
 - [x] Nooby rehecho más lindo (cuerpito chibi con panza, orejitas, manoplas y zapatillas), mate derecho que toma con los ojos cerrados, bici inclinada, escena de baile con 4 pasos (brazos al cielo, disco, saltitos, twist) cuando suena música (submenú y descanso), batería chiquita en la esquina
 
@@ -37,9 +41,7 @@
 - [x] Fase 2: frases guardadas con pronunciación, silencio nocturno, tareas con horario y escenas
 
 ## Pendiente del tablero
-- [ ] Más escenas de descanso (hamaca, leer, mirar la impresora) y que el descanso muestre si hay una impresión en curso
 - [ ] Fase 4 (opcional): IA como ayudante del panel (explicar errores de impresora, fichas de producto, resumen de la semana)
-- [ ] APK: apagar del todo el micrófono y Vosk en modo tablero
 
 ## Hecho (v0.11.0)
 - [x] Listas de verdad (compras, pendientes…) por voz, IA y panel; modelo principal qwen3.8-27b sin razonamiento con gpt-oss de respaldo; herramientas de IA según el tema (menos tokens); comparador de modelos en el panel

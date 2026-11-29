@@ -16,7 +16,7 @@ import { claveImpresora, elegirFoto, type FotoRecibida } from './lib/fotos'
 import { Pensamiento } from './Pensamiento'
 import { pcActivo, type ActividadPc } from './lib/actividad'
 import * as dichos from './lib/respuestas'
-import { describirImpresoras, elegirImpresora, INFORME_VIGENTE_MS, inferirEstado, ordenarPorRelevancia, type EstadoImpresora, type Impresora, type InformeImpresoras } from './lib/impresoras'
+import { describirImpresoras, duracionCorta, elegirImpresora, INFORME_VIGENTE_MS, inferirEstado, ordenarPorRelevancia, type EstadoImpresora, type Impresora, type InformeImpresoras } from './lib/impresoras'
 import { comentarioPorMovimiento, FRASE_HOLA_DE_NUEVO, FRASE_YA_TE_VAS } from './lib/comentarios'
 import { Mirada } from './lib/mirada'
 import { quitarEco } from './lib/eco'
@@ -163,6 +163,10 @@ export function App() {
   const [ausenteLargo, setAusenteLargo] = useState(false)
   const [pensando, setPensando] = useState(false)
   const [informe, setInforme] = useState<InformeImpresoras>({ ts: null, impresoras: [] })
+  // Impresión en curso (según el último informe fresco): en el descanso Nooby a veces se pone a mirarla.
+  const impresionEnCurso = informe.ts != null && Date.now() - informe.ts < INFORME_VIGENTE_MS ? (informe.impresoras.find((p) => p.estado === 'imprimiendo') ?? null) : null
+  const impresionRef = useRef(impresionEnCurso)
+  impresionRef.current = impresionEnCurso
   const [fotos, setFotos] = useState<FotoRecibida[]>([])
   const [vista, setVista] = useState<Vista | null>(null)
   // Agenda de la PC (temporizadores y recordatorios) y la diferencia entre el reloj de la PC y el del celu.
@@ -638,7 +642,7 @@ export function App() {
     const noche = () => ajustesRef.current.silencioActivo && enSilencio(new Date(), ajustesRef.current.silencioDesde, ajustesRef.current.silencioHasta)
     const elegir = () =>
       setEscenaDescanso((previa) =>
-        elegirEscenaDescanso({ noche: noche(), anterior: previa, clima: climaDescanso.current && Date.now() - climaDescanso.current.en < 3_600_000 ? climaDescanso.current : null }),
+        elegirEscenaDescanso({ noche: noche(), anterior: previa, imprimiendo: impresionRef.current != null, clima: climaDescanso.current && Date.now() - climaDescanso.current.en < 3_600_000 ? climaDescanso.current : null }),
       )
     if (!climaDescanso.current || Date.now() - climaDescanso.current.en > 3_600_000) {
       const { lat, lon } = ajustesRef.current
@@ -1462,6 +1466,15 @@ export function App() {
   const alarmaActiva = aviso?.sonido === 'alarma' // con la alarma sonando se escucha en modo libre, para entender el "OK"
   const llamadasClave = ajustes.llamadas.join('|')
   useEffect(() => {
+    // En modo tablero el celu no escucha: se cierra el micrófono del todo (APK 0.6.0; uno viejo ignora el pedido).
+    if (modoTablero) {
+      try {
+        window.NoobyNativo?.modoOido?.('apagado')
+      } catch {
+        /* APK viejo */
+      }
+      return
+    }
     // Esperando el llamado, el reconocedor solo puede oír tus frases entrenadas (o las de defecto si no entrenaste ninguna).
     const frases = ajustesRef.current.llamadas.length > 0 ? ajustesRef.current.llamadas : GRAMATICA_DEFECTO
     const gramatica = JSON.stringify([...frases, '[unk]'])
@@ -1470,7 +1483,7 @@ export function App() {
     } catch {
       /* APK viejo: su modoOido solo recibe el modo */
     }
-  }, [oido, entrenandoActivo, alarmaActiva, llamadasClave])
+  }, [modoTablero, oido, entrenandoActivo, alarmaActiva, llamadasClave])
 
   useEffect(() => {
     const alOyo = (e: Event) => alOirRef.current((e as CustomEvent).detail)
@@ -1608,7 +1621,10 @@ export function App() {
               // Si suena música baila la cara; de noche duerme la escena (con luna y estrellas)
               humor === 'baile' ? <EscenaNooby escena="baile" /> : <EscenaNooby escena="dormir" />
             ) : (
-              <EscenaNooby escena={escenaDescanso} />
+              <EscenaNooby
+                escena={escenaDescanso}
+                datos={impresionEnCurso ? { nombre: impresionEnCurso.nombre, progreso: impresionEnCurso.progreso, restante: impresionEnCurso.restanteMin != null ? `faltan ${duracionCorta(impresionEnCurso.restanteMin)}` : undefined } : undefined}
+              />
             )}
           </section>
         ) : (

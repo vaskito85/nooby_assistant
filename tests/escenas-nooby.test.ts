@@ -43,6 +43,15 @@ describe('elegirEscenaDescanso', () => {
     for (const azar of [0, 0.2, 0.4, 0.6, 0.8, 0.99]) vistas.add(elegirEscenaDescanso({ noche: false, clima: { temp: 20, codigo: 61 }, azar: () => azar }))
     expect(vistas.has('paraguas')).toBe(true)
   })
+  it('con una impresión en curso a veces mira la impresora; sin impresión nunca', () => {
+    const vistas = new Set<EscenaNooby>()
+    for (const azar of [0, 0.2, 0.4, 0.6, 0.8, 0.99]) vistas.add(elegirEscenaDescanso({ noche: false, imprimiendo: true, azar: () => azar }))
+    expect(vistas.has('impresora')).toBe(true)
+    for (const azar of [0, 0.2, 0.4, 0.6, 0.8, 0.99]) expect(elegirEscenaDescanso({ noche: false, azar: () => azar })).not.toBe('impresora')
+  })
+  it('con impresión en curso tampoco repite la anterior', () => {
+    for (const azar of [0, 0.3, 0.6, 0.99]) expect(elegirEscenaDescanso({ noche: false, imprimiendo: true, anterior: 'impresora', azar: () => azar })).not.toBe('impresora')
+  })
   it('un azar fuera de rango no rompe nada', () => {
     expect(ESCENAS_DESCANSO).toContain(elegirEscenaDescanso({ noche: false, azar: () => 1 }))
     expect(ESCENAS_DESCANSO).toContain(elegirEscenaDescanso({ noche: false, azar: () => 5 }))
@@ -51,6 +60,6 @@ describe('elegirEscenaDescanso', () => {
 
 describe('nombres', () => {
   it('cada escena tiene su nombre', () => {
-    for (const e of ['playa', 'paseo', 'paraguas', 'pescar', 'bici', 'soga', 'mate', 'dormir', 'baile'] as EscenaNooby[]) expect(NOMBRES_ESCENAS[e]).toBeTruthy()
+    for (const e of ['playa', 'paseo', 'paraguas', 'pescar', 'bici', 'soga', 'mate', 'dormir', 'baile', 'hamaca', 'leer', 'impresora'] as EscenaNooby[]) expect(NOMBRES_ESCENAS[e]).toBeTruthy()
   })
 })

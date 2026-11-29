@@ -1,9 +1,9 @@
 // Qué dibujo animado de Nooby (con cuerpo) corresponde: para el clima (playa, paseo, paraguas) y para el descanso (pescar, bicicleta,
-// saltar la soga, tomar mate, dormir). Lógica pura, sin DOM.
+// saltar la soga, tomar mate, hamaca, leer, mirar la impresora, dormir). Lógica pura, sin DOM.
 
 import { escenaClima } from './escenas'
 
-export type EscenaNooby = 'playa' | 'paseo' | 'paraguas' | 'pescar' | 'bici' | 'soga' | 'mate' | 'dormir' | 'baile'
+export type EscenaNooby = 'playa' | 'paseo' | 'paraguas' | 'pescar' | 'bici' | 'soga' | 'mate' | 'dormir' | 'baile' | 'hamaca' | 'leer' | 'impresora'
 
 export const NOMBRES_ESCENAS: Record<EscenaNooby, string> = {
   playa: 'En la playa',
@@ -15,10 +15,13 @@ export const NOMBRES_ESCENAS: Record<EscenaNooby, string> = {
   mate: 'Tomando mate',
   dormir: 'Durmiendo',
   baile: 'Bailando',
+  hamaca: 'En la hamaca',
+  leer: 'Leyendo',
+  impresora: 'Mirando la impresora',
 }
 
 /** Las que se van turnando mientras el celu descansa de día. */
-export const ESCENAS_DESCANSO: EscenaNooby[] = ['pescar', 'bici', 'soga', 'mate']
+export const ESCENAS_DESCANSO: EscenaNooby[] = ['pescar', 'bici', 'soga', 'mate', 'hamaca', 'leer']
 
 /** Con más de 30 grados está en la playa; si no, pasea; y si llueve, con paraguas. */
 export function escenaDelClima(temp: number, codigo: number): 'playa' | 'paseo' | 'paraguas' {
@@ -35,16 +38,20 @@ export function elegirEscenaDescanso({
   noche,
   anterior,
   clima,
+  imprimiendo = false,
   azar = Math.random,
 }: {
   noche: boolean
   anterior?: EscenaNooby | null
   clima?: { temp: number; codigo: number } | null
+  /** Hay una impresión en curso: Nooby a veces se pone a mirar la impresora (con el avance real). */
+  imprimiendo?: boolean
   azar?: () => number
 }): EscenaNooby {
   if (noche) return 'dormir'
   const candidatas: EscenaNooby[] = [...ESCENAS_DESCANSO]
   if (clima) candidatas.push(escenaDelClima(clima.temp, clima.codigo))
+  if (imprimiendo) candidatas.push('impresora', 'impresora', 'impresora') // con una impresión en curso toca seguido
   const posibles = candidatas.filter((e) => e !== anterior)
   const lista = posibles.length > 0 ? posibles : candidatas
   const i = Math.min(lista.length - 1, Math.floor(azar() * lista.length))
