@@ -488,7 +488,7 @@ export async function compararModelos(): Promise<{ resultados: ResultadoModelo[]
 }
 
 // ---------- tablero de botones ----------
-export type TipoBoton = 'abrir' | 'medio' | 'sistema' | 'submenu' | 'escena' | 'impresoras' | 'fotos' | 'foto' | 'clima' | 'temporizador'
+export type TipoBoton = 'abrir' | 'medio' | 'sistema' | 'submenu' | 'escena' | 'impresoras' | 'fotos' | 'foto' | 'levante' | 'clima' | 'temporizador'
 
 /** Un paso de una escena (la PC lo ejecuta). */
 export interface PasoEscena {

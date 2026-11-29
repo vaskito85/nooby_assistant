@@ -31,6 +31,8 @@ interface Props {
   /** Aviso corto abajo ("Abriendo Calculadora…"). */
   mensaje?: string
   compacto?: boolean
+  /** Minutos que lleva sentado (se ve en el botón "Me levanté"). */
+  sentadoMin?: number
 }
 
 /** Un semáforo con un puntito por impresora (solo si el informe es reciente). */
@@ -46,7 +48,7 @@ function Semaforo({ informe }: { informe: InformeImpresoras }) {
 }
 
 /** La grilla de botones del celu. Se arma sola según el espacio: si no entran todos, pasa a otra página (nunca hay scroll). */
-export function Tablero({ botones, informe, alPulsar, cara, atras, cabecera, mensaje, compacto }: Props) {
+export function Tablero({ botones, informe, alPulsar, cara, atras, cabecera, mensaje, compacto, sentadoMin = 0 }: Props) {
   const contenedor = useRef<HTMLDivElement>(null)
   const [medida, setMedida] = useState({ cols: 4, filas: 2 })
   const [pagina, setPagina] = useState(0)
@@ -110,6 +112,7 @@ export function Tablero({ botones, informe, alPulsar, cara, atras, cabecera, men
               </span>
               <span className="tile-nombre">{b.nombre}</span>
               {((b.tipo === 'impresoras' && !b.filtro) || (b.tipo === 'submenu' && b.hijos?.some((h) => h.tipo === 'fotos'))) && <Semaforo informe={informe} />}
+              {b.tipo === 'levante' && sentadoMin > 0 && <span className="tile-detalle">sentado {sentadoMin} min</span>}
               {b.tipo === 'submenu' && <span className="tile-sub" aria-hidden>›</span>}
             </button>
           ))}

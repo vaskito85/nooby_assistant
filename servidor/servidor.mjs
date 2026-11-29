@@ -329,7 +329,13 @@ const listas = crearListas(join(CARPETA, 'listas.json'))
 const ARCHIVO_TABLERO = join(CARPETA, 'tablero.json')
 function cargarTablero() {
   try {
-    const guardados = JSON.parse(readFileSync(ARCHIVO_TABLERO, 'utf8')).botones
+    const archivo = JSON.parse(readFileSync(ARCHIVO_TABLERO, 'utf8'))
+    let guardados = archivo.botones
+    // Migración (v0.18): el botón "Me levanté" se agrega una sola vez a los tableros guardados antes (después, si lo sacás, no vuelve).
+    if (Array.isArray(guardados) && (archivo.version ?? 1) < 2 && !guardados.some((b) => b && b.tipo === 'levante')) {
+      const i = guardados.findIndex((b) => b && b.id === 'impresoras')
+      guardados = [...guardados.slice(0, i + 1), structuredClone(BOTONES_DE_FABRICA.find((f) => f.id === 'levante')), ...guardados.slice(i + 1)]
+    }
     // Migración (v0.17): el botón suelto de impresoras pasa a ser el submenú Impresoras (estado, fotos…).
     const nuevo = Array.isArray(guardados) ? guardados.map((b) => (b && b.id === 'impresoras' && b.tipo === 'impresoras' ? structuredClone(BOTONES_DE_FABRICA.find((f) => f.id === 'impresoras')) : b)) : guardados
     const v = validarBotones(nuevo)
@@ -342,7 +348,7 @@ function cargarTablero() {
 let tablero = cargarTablero()
 function guardarTablero() {
   mkdirSync(CARPETA, { recursive: true })
-  writeFileSync(ARCHIVO_TABLERO, JSON.stringify({ botones: tablero }, null, 2))
+  writeFileSync(ARCHIVO_TABLERO, JSON.stringify({ version: 2, botones: tablero }, null, 2))
 }
 const acciones = crearAcciones()
 const frases = crearFrases(join(CARPETA, 'frases.json'))

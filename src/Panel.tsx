@@ -82,6 +82,7 @@ function botonNuevo(tipo: TipoBoton): BotonTablero {
   if (tipo === 'submenu') return { ...base, nombre: 'Mi app', icono: '📂', destino: '', hijos: [] }
   if (tipo === 'escena') return { ...base, nombre: 'Mi escena', icono: '🎬', pasos: [{ tipo: 'decir', texto: 'Hola' }] }
   if (tipo === 'clima') return { ...base, nombre: 'Clima', icono: '🌦️' }
+  if (tipo === 'levante') return { ...base, nombre: 'Me levanté', icono: '🚶' }
   if (tipo === 'fotos') return { ...base, nombre: 'Fotos', icono: '📷' }
   if (tipo === 'foto') return { ...base, nombre: 'Foto', impresora: 'H2C', icono: '📷' }
   return { ...base, nombre: 'Impresoras', icono: 'svg:imp3d' }
@@ -255,7 +256,7 @@ function EditorBotones({ lista, cambiar, probar, anidado }: { lista: BotonTabler
               <input className="pn-input" value={b.impresora ?? ''} maxLength={24} onChange={(e) => poner(i, { impresora: e.target.value })} />
             </label>
           )}
-          {(b.tipo === 'fotos' || b.tipo === 'clima') && <p className="pn-ayuda">{b.tipo === 'fotos' ? 'Abre una lista con un botón por cada impresora conocida, para pedirle la foto.' : 'Muestra y lee el clima.'}</p>}
+          {(b.tipo === 'fotos' || b.tipo === 'clima' || b.tipo === 'levante') && <p className="pn-ayuda">{b.tipo === 'fotos' ? 'Abre una lista con un botón por cada impresora conocida, para pedirle la foto.' : b.tipo === 'levante' ? 'Pone en cero el contador de tiempo sentado (y el del agua). El botón muestra cuánto llevás.' : 'Muestra y lee el clima.'}</p>}
           <div className="pn-fila">
             <button className="pn-ficha" onClick={() => mover(i, -1)} disabled={i === 0} aria-label="Subir">
               ↑
@@ -286,6 +287,7 @@ function EditorBotones({ lista, cambiar, probar, anidado }: { lista: BotonTabler
             <option value="temporizador">Temporizador</option>
             <option value="impresoras">Estado de las impresoras</option>
             <option value="fotos">Fotos de las impresoras (lista automática)</option>
+            <option value="levante">Me levanté (pone en cero el contador de sentado)</option>
             <option value="foto">Foto de una impresora</option>
             <option value="clima">Clima</option>
           </select>

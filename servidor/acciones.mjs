@@ -11,7 +11,7 @@ export const ACCIONES_SISTEMA = ['bloquear', 'pantalla_off', 'suspender', 'apaga
 export const CON_CONFIRMACION = new Set(['suspender', 'apagar'])
 /** Tipos que ejecuta la PC; los demás ("impresoras", "clima", "temporizador") los resuelve el celu. Un submenú abre su app (si tiene destino). */
 export const TIPOS_PC = ['abrir', 'medio', 'sistema', 'submenu', 'escena']
-export const TIPOS = [...TIPOS_PC, 'impresoras', 'fotos', 'foto', 'clima', 'temporizador']
+export const TIPOS = [...TIPOS_PC, 'impresoras', 'fotos', 'foto', 'levante', 'clima', 'temporizador']
 /** Filtros del botón de impresoras: solo las que están imprimiendo, o solo las que tienen algún problema. */
 export const FILTROS_IMPRESORAS = ['imprimiendo', 'problemas']
 
@@ -49,6 +49,7 @@ const hijosControlesPc = [
 
 export const BOTONES_DE_FABRICA = [
   { id: 'impresoras', tipo: 'submenu', nombre: 'Impresoras', icono: 'svg:imp3d', hijos: hijosImpresoras },
+  { id: 'levante', tipo: 'levante', nombre: 'Me levanté', icono: '🚶' },
   { id: 'spotify', tipo: 'submenu', nombre: 'Spotify', icono: '🎵', destino: 'spotify:', hijos: hijosSpotify },
   {
     id: 'trabajar',

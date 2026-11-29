@@ -1107,7 +1107,13 @@ export function App() {
   const pulsarBoton = (b: BotonTablero) => {
     ultimoToque.current = Date.now()
     if (b.tipo === 'impresoras') verImpresoras(b.filtro)
-    else if (b.tipo === 'fotos') {
+    else if (b.tipo === 'levante') {
+      // "Me levanté": el contador de sentado (y el de agua) vuelve a cero.
+      sentado.current.descansar()
+      agua.current.descansar()
+      setSentadoMin(0)
+      avisarTablero('Contador en cero ✓')
+    } else if (b.tipo === 'fotos') {
       void leerImpresoras().then(setInforme).catch(() => {})
       setFotosAbierto(true)
     } else if (b.tipo === 'foto') void pedirVerImpresora(b.impresora ?? b.nombre)
@@ -1635,7 +1641,7 @@ export function App() {
         enTablero && pantalla === 'tablero' && !submenu ? (
           // Pantalla completa de botones; la cara es un botón más.
           <section className="lado-tablero">
-            <Tablero botones={botones} informe={informe} alPulsar={pulsarBoton} cara={() => setPantalla('mixto')} mensaje={mensajeTablero} />
+            <Tablero botones={botones} informe={informe} alPulsar={pulsarBoton} cara={() => setPantalla('mixto')} mensaje={mensajeTablero} sentadoMin={sentadoMin} />
           </section>
         ) : enTablero && pantalla === 'descanso' && !submenu ? (
           // Descanso: la cara de fondo (acá van las animaciones).
@@ -1710,7 +1716,7 @@ export function App() {
                 mensaje={mensajeTablero}
               />
             ) : enTablero && pantalla === 'mixto' ? (
-              <Tablero compacto botones={botones} informe={informe} alPulsar={pulsarBoton} mensaje={mensajeTablero} />
+              <Tablero compacto botones={botones} informe={informe} alPulsar={pulsarBoton} mensaje={mensajeTablero} sentadoMin={sentadoMin} />
             ) : (
               <>
             <p className="zona-estado">

@@ -44,7 +44,7 @@ describe('botones de fábrica', () => {
   })
   it('incluyen lo que pediste: impresoras, calculadora, clima y los submenús de Spotify y Controles PC', () => {
     const ids = BOTONES_DE_FABRICA.map((b: { id: string }) => b.id)
-    for (const x of ['impresoras', 'calc', 'spotify', 'clima', 'controles']) expect(ids).toContain(x)
+    for (const x of ['impresoras', 'levante', 'calc', 'spotify', 'clima', 'controles']) expect(ids).toContain(x)
     const spotify = BOTONES_DE_FABRICA.find((b: { id: string }) => b.id === 'spotify')
     expect(spotify.tipo).toBe('submenu')
     expect(spotify.destino).toBe('spotify:')
