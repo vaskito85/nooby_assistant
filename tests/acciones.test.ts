@@ -99,7 +99,23 @@ describe('validarBotones', () => {
   it('recorta nombre e ícono largos', () => {
     const v = validarBotones([{ ...ok, nombre: 'x'.repeat(80), icono: 'y'.repeat(40) }])
     expect(v.botones[0].nombre.length).toBe(24)
-    expect(v.botones[0].icono.length).toBe(8)
+    expect(v.botones[0].icono.length).toBe(12)
+  })
+  it('el submenú Impresoras de fábrica trae estado, fotos y los resúmenes, con el ícono de impresora 3D', () => {
+    const imp = BOTONES_DE_FABRICA.find((b: { id: string }) => b.id === 'impresoras')
+    expect(imp.tipo).toBe('submenu')
+    expect(imp.icono).toBe('svg:imp3d')
+    expect(imp.hijos.map((h: { tipo: string }) => h.tipo)).toEqual(['impresoras', 'fotos', 'impresoras', 'impresoras'])
+    const v = validarBotones([imp])
+    expect(v.error).toBeUndefined()
+    expect(v.botones[0].icono).toBe('svg:imp3d')
+  })
+  it('valida el filtro de impresoras y la impresora de un botón de foto', () => {
+    expect(validarBotones([{ tipo: 'impresoras', nombre: 'Solo imprimiendo', icono: 'x', filtro: 'imprimiendo' }]).botones[0].filtro).toBe('imprimiendo')
+    expect(validarBotones([{ tipo: 'impresoras', nombre: 'Raro', icono: 'x', filtro: 'cualquiera' }]).error).toMatch(/filtro/)
+    expect(validarBotones([{ tipo: 'foto', nombre: 'H2C', icono: '📷', impresora: 'H2C' }]).botones[0].impresora).toBe('H2C')
+    expect(validarBotones([{ tipo: 'foto', nombre: 'Sin', icono: '📷' }]).error).toMatch(/impresora/)
+    expect(validarBotones([{ tipo: 'fotos', nombre: 'Fotos', icono: '📷' }]).botones[0].tipo).toBe('fotos')
   })
 })
 

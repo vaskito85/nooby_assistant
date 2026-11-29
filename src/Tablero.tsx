@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BotonTablero } from './lib/canalLocal'
 import type { InformeImpresoras } from './lib/impresoras'
+import { Icono } from './Icono'
 
 const GAP = 8
 /** Tamaño mínimo de cada botón: según cuánto lugar hay entran más o menos por pantalla (y el resto va en otra página, sin scroll). */
@@ -105,10 +106,10 @@ export function Tablero({ botones, informe, alPulsar, cara, atras, cabecera, men
           {visibles.map((b) => (
             <button key={b.id} className={`tile tile-${b.tipo}`} onClick={() => alPulsar(b)} aria-label={b.nombre}>
               <span className="tile-icono" aria-hidden>
-                {b.icono}
+                <Icono icono={b.icono} />
               </span>
               <span className="tile-nombre">{b.nombre}</span>
-              {b.tipo === 'impresoras' && <Semaforo informe={informe} />}
+              {((b.tipo === 'impresoras' && !b.filtro) || (b.tipo === 'submenu' && b.hijos?.some((h) => h.tipo === 'fotos'))) && <Semaforo informe={informe} />}
               {b.tipo === 'submenu' && <span className="tile-sub" aria-hidden>›</span>}
             </button>
           ))}

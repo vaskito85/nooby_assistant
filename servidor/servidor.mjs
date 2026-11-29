@@ -329,7 +329,10 @@ const listas = crearListas(join(CARPETA, 'listas.json'))
 const ARCHIVO_TABLERO = join(CARPETA, 'tablero.json')
 function cargarTablero() {
   try {
-    const v = validarBotones(JSON.parse(readFileSync(ARCHIVO_TABLERO, 'utf8')).botones)
+    const guardados = JSON.parse(readFileSync(ARCHIVO_TABLERO, 'utf8')).botones
+    // Migración (v0.17): el botón suelto de impresoras pasa a ser el submenú Impresoras (estado, fotos…).
+    const nuevo = Array.isArray(guardados) ? guardados.map((b) => (b && b.id === 'impresoras' && b.tipo === 'impresoras' ? structuredClone(BOTONES_DE_FABRICA.find((f) => f.id === 'impresoras')) : b)) : guardados
+    const v = validarBotones(nuevo)
     if (v.botones) return v.botones
   } catch {
     /* sin archivo: se usan los de fábrica */

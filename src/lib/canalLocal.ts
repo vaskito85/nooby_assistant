@@ -488,7 +488,7 @@ export async function compararModelos(): Promise<{ resultados: ResultadoModelo[]
 }
 
 // ---------- tablero de botones ----------
-export type TipoBoton = 'abrir' | 'medio' | 'sistema' | 'submenu' | 'escena' | 'impresoras' | 'clima' | 'temporizador'
+export type TipoBoton = 'abrir' | 'medio' | 'sistema' | 'submenu' | 'escena' | 'impresoras' | 'fotos' | 'foto' | 'clima' | 'temporizador'
 
 /** Un paso de una escena (la PC lo ejecuta). */
 export interface PasoEscena {
@@ -511,6 +511,10 @@ export interface BotonTablero {
   tecla?: string
   /** sistema: bloquear | pantalla_off | suspender | apagar. */
   accion?: string
+  /** impresoras: solo las que están imprimiendo, o solo las que tienen algún problema. */
+  filtro?: 'imprimiendo' | 'problemas'
+  /** foto: de qué impresora se pide la foto. */
+  impresora?: string
   /** temporizador: duración. */
   minutos?: number
   /** escena: los pasos que hace, uno atrás de otro. */

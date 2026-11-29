@@ -1529,6 +1529,10 @@ a.pn-btn {
   font-size: clamp(1.6rem, 6.5vmin, 3.2rem);
   line-height: 1;
 }
+.icono-svg {
+  display: block;
+  color: var(--ojo);
+}
 .tile-nombre {
   max-width: 100%;
   font-size: clamp(0.72rem, 2.5vmin, 1.05rem);

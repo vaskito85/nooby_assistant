@@ -26,6 +26,9 @@
 ## Hecho (v0.12.0)
 - [x] Modo tablero (fase 1): botones en el celu (abrir apps, música/volumen, bloquear/suspender/apagar con confirmación, impresoras, clima, temporizadores), tres pantallas (botones / mitad y mitad / cara de fondo), editor en el panel
 
+## Hecho (v0.17.0)
+- [x] Botón Impresoras con ícono de impresora 3D (SVG propio) y submenú: Estado, Fotos (un botón por impresora conocida), En curso (solo las que imprimen) y Problemas; el tablero guardado se migra solo
+
 ## Hecho (v0.16.0)
 - [x] APK 0.6.0: en modo tablero el celu apaga del todo el micrófono y Vosk (`modoOido("apagado")`, se recuerda en SharedPreferences; apiVersion 4)
 - [x] Escenas de descanso nuevas: hamaca, leer y mirar la impresora (con el avance real si hay una impresión en curso)

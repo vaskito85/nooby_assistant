@@ -119,11 +119,15 @@ export function App() {
   const bateriaAvisada = useRef(false)
   // Submenú abierto (por ejemplo Spotify): media pantalla con la cara (que baila si suena música) y media con sus botones.
   const [submenuId, setSubmenuId] = useState<string | null>(null)
+  // Dentro del submenú Impresoras: la lista de fotos (un botón por impresora conocida).
+  const [fotosAbierto, setFotosAbierto] = useState(false)
   // Escena de Nooby en el descanso: se cambia cada tanto (sin repetir) y de noche duerme.
   const [escenaDescanso, setEscenaDescanso] = useState<TipoEscenaNooby>('pescar')
   const climaDescanso = useRef<{ temp: number; codigo: number; en: number } | null>(null)
   const [musica, setMusica] = useState<{ estado: string; titulo: string; artista: string }>({ estado: 'ninguna', titulo: '', artista: '' })
   const submenu = submenuId ? (botones.find((b) => b.id === submenuId && b.tipo === 'submenu') ?? null) : null
+  // Solo el submenú con controles de música (Spotify) muestra qué suena y hace bailar a Nooby.
+  const esSubmenuMusica = !!submenu?.hijos?.some((h) => h.tipo === 'medio')
   const submenuIdRef = useRef<string | null>(null)
   submenuIdRef.current = submenuId
   const [cartel, setCartel] = useState('') // "♪ canción — artista" que flota un rato cuando cambia la canción
@@ -167,6 +171,9 @@ export function App() {
   const impresionEnCurso = informe.ts != null && Date.now() - informe.ts < INFORME_VIGENTE_MS ? (informe.impresoras.find((p) => p.estado === 'imprimiendo') ?? null) : null
   const impresionRef = useRef(impresionEnCurso)
   impresionRef.current = impresionEnCurso
+  // Lista de fotos: un botón por cada impresora que informó el agente (con un informe fresco).
+  const fotosBotones: BotonTablero[] =
+    informe.ts != null && Date.now() - informe.ts < INFORME_VIGENTE_MS ? informe.impresoras.slice(0, 16).map((p, i) => ({ id: 'foto_' + i, tipo: 'foto' as const, nombre: p.nombre.slice(0, 24), icono: '📷', impresora: p.nombre })) : []
   const [fotos, setFotos] = useState<FotoRecibida[]>([])
   const [vista, setVista] = useState<Vista | null>(null)
   // Agenda de la PC (temporizadores y recordatorios) y la diferencia entre el reloj de la PC y el del celu.
@@ -695,6 +702,7 @@ export function App() {
       const min = ajustesRef.current.descansoMin
       if (min > 0 && Date.now() - ultimoToque.current > min * 60_000) {
         setSubmenuId(null)
+        setFotosAbierto(false)
         setPantalla((p) => (p === 'descanso' ? p : 'descanso'))
       }
     }, 10_000)
@@ -1049,11 +1057,21 @@ export function App() {
   }
 
   /** El estado de las impresoras: dibujado en lugar de la cara y leído en voz alta (o solo dicho si no hay un informe reciente). */
-  const verImpresoras = () => {
+  const verImpresoras = (filtro?: 'imprimiendo' | 'problemas') => {
     void leerImpresoras()
-      .then((d) => {
+      .then((completo) => {
+        const vigente = completo.ts != null && Date.now() - completo.ts <= INFORME_VIGENTE_MS && completo.impresoras.length > 0
+        let d = completo
+        if (filtro && vigente) {
+          // Resumen: solo las que están imprimiendo, o solo las que tienen algún problema.
+          const lista = completo.impresoras.filter((p) => (filtro === 'imprimiendo' ? p.estado === 'imprimiendo' : p.estado === 'error' || p.estado === 'pausa' || p.estado === 'offline'))
+          if (lista.length === 0) {
+            responder(filtro === 'imprimiendo' ? 'Ahora no hay ninguna imprimiendo.' : 'Todo en orden: ninguna impresora con problemas.')
+            return
+          }
+          d = { ...completo, impresoras: lista }
+        }
         const texto = describirImpresoras(d, Date.now())
-        const vigente = d.ts != null && Date.now() - d.ts <= INFORME_VIGENTE_MS && d.impresoras.length > 0
         if (vigente) {
           // Con datos frescos: la impresora dibujada en lugar de la cara y una tarjeta por impresora al costado.
           setInforme(d)
@@ -1088,7 +1106,11 @@ export function App() {
   }
   const pulsarBoton = (b: BotonTablero) => {
     ultimoToque.current = Date.now()
-    if (b.tipo === 'impresoras') verImpresoras()
+    if (b.tipo === 'impresoras') verImpresoras(b.filtro)
+    else if (b.tipo === 'fotos') {
+      void leerImpresoras().then(setInforme).catch(() => {})
+      setFotosAbierto(true)
+    } else if (b.tipo === 'foto') void pedirVerImpresora(b.impresora ?? b.nombre)
     else if (b.tipo === 'clima') void verClima({ cerrarEn: 15_000, forzarVoz: true })
     else if (b.tipo === 'temporizador') {
       void crearAgenda({ tipo: 'temporizador', texto: '', enMs: (b.minutos ?? 5) * 60_000 })
@@ -1101,6 +1123,7 @@ export function App() {
       mandarBoton(b)
     } else if (b.tipo === 'submenu') {
       setSubmenuId(b.id)
+      setFotosAbierto(false)
       if (b.destino) mandarBoton(b) // entrar abre la app (Spotify)
     } else if (b.tipo === 'sistema' && (b.accion === 'suspender' || b.accion === 'apagar')) setConfirmando(b) // estas dos piden confirmar
     else mandarBoton(b)
@@ -1548,7 +1571,7 @@ export function App() {
       ? 'alerta'
       : enojado
         ? 'enojado'
-        : modoTablero && !aviso && !vista && musica.estado === 'playing' && (submenu || pantalla === 'descanso')
+        : modoTablero && !aviso && !vista && musica.estado === 'playing' && ((submenu && esSubmenuMusica) || pantalla === 'descanso')
           ? 'baile' // si suena música, Nooby baila (en el submenú de música y en la cara de fondo)
           : modoTablero && pantalla === 'descanso' && ajustes.silencioActivo && enSilencio(new Date(), ajustes.silencioDesde, ajustes.silencioHasta)
             ? 'dormido' // de noche, la cara de fondo duerme
@@ -1667,12 +1690,18 @@ export function App() {
             {enTablero && submenu ? (
               <Tablero
                 compacto
-                botones={submenu.hijos ?? []}
+                botones={fotosAbierto ? fotosBotones : (submenu.hijos ?? [])}
                 informe={informe}
                 alPulsar={pulsarBoton}
-                atras={() => setSubmenuId(null)}
+                atras={fotosAbierto ? () => setFotosAbierto(false) : () => setSubmenuId(null)}
                 cabecera={
-                  musica.estado === 'playing'
+                  fotosAbierto
+                    ? fotosBotones.length > 0
+                      ? '¿De cuál impresora?'
+                      : 'Todavía no hay informe de impresoras'
+                    : !esSubmenuMusica
+                      ? submenu.nombre
+                      : musica.estado === 'playing'
                     ? '♪ ' + (musica.titulo ? musica.titulo + (musica.artista ? ' — ' + musica.artista : '') : 'Sonando…')
                     : musica.estado === 'paused'
                       ? 'En pausa' + (musica.titulo ? ': ' + musica.titulo : '')
@@ -1734,6 +1763,7 @@ export function App() {
                     impresora={vista.nombre}
                     soloUna
                     alOk={cerrarVista}
+                    etiqueta={modoTablero ? 'Volver' : 'OK'}
                   />
                 ) : vista.tipo === 'impresoras' ? (
                   <PanelImpresora texto="Estado de las impresoras" estado={estadoVista} informe={vista.informe} alOk={cerrarVista} etiqueta={modoTablero ? 'Volver' : 'OK'} />

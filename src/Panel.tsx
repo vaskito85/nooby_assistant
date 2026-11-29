@@ -82,7 +82,9 @@ function botonNuevo(tipo: TipoBoton): BotonTablero {
   if (tipo === 'submenu') return { ...base, nombre: 'Mi app', icono: '📂', destino: '', hijos: [] }
   if (tipo === 'escena') return { ...base, nombre: 'Mi escena', icono: '🎬', pasos: [{ tipo: 'decir', texto: 'Hola' }] }
   if (tipo === 'clima') return { ...base, nombre: 'Clima', icono: '🌦️' }
-  return { ...base, nombre: 'Impresoras', icono: '🖨️' }
+  if (tipo === 'fotos') return { ...base, nombre: 'Fotos', icono: '📷' }
+  if (tipo === 'foto') return { ...base, nombre: 'Foto', impresora: 'H2C', icono: '📷' }
+  return { ...base, nombre: 'Impresoras', icono: 'svg:imp3d' }
 }
 
 const NOMBRES_PASO: Record<PasoEscena['tipo'], string> = {
@@ -182,7 +184,7 @@ function EditorBotones({ lista, cambiar, probar, anidado }: { lista: BotonTabler
       {lista.map((b, i) => (
         <div key={b.id + '-' + i} className={'pn-tarjeta pn-boton' + (anidado ? ' pn-anidado' : '')}>
           <div className="pn-fila pn-busca">
-            <input className="pn-input pn-icono" value={b.icono} maxLength={8} aria-label="Ícono" onChange={(e) => poner(i, { icono: e.target.value })} />
+            <input className="pn-input pn-icono" value={b.icono} maxLength={12} aria-label="Ícono" onChange={(e) => poner(i, { icono: e.target.value })} />
             <input className="pn-input" value={b.nombre} maxLength={24} aria-label="Nombre" onChange={(e) => poner(i, { nombre: e.target.value })} />
           </div>
           {b.tipo === 'abrir' && (
@@ -237,7 +239,23 @@ function EditorBotones({ lista, cambiar, probar, anidado }: { lista: BotonTabler
               <input className="pn-input" type="number" min={1} max={600} value={b.minutos ?? 5} onChange={(e) => poner(i, { minutos: Math.max(1, Number(e.target.value) || 1) })} />
             </label>
           )}
-          {(b.tipo === 'impresoras' || b.tipo === 'clima') && <p className="pn-ayuda">{b.tipo === 'impresoras' ? 'Muestra y lee el estado de las impresoras.' : 'Muestra y lee el clima.'}</p>}
+          {b.tipo === 'impresoras' && (
+            <label className="pn-campo">
+              <span>Qué muestra y lee</span>
+              <select className="pn-input" value={b.filtro ?? ''} onChange={(e) => poner(i, { filtro: (e.target.value || undefined) as BotonTablero['filtro'] })}>
+                <option value="">El estado de todas las impresoras</option>
+                <option value="imprimiendo">Solo las que están imprimiendo</option>
+                <option value="problemas">Solo las que tienen problemas</option>
+              </select>
+            </label>
+          )}
+          {b.tipo === 'foto' && (
+            <label className="pn-campo">
+              <span>Nombre de la impresora (como lo informa el agente)</span>
+              <input className="pn-input" value={b.impresora ?? ''} maxLength={24} onChange={(e) => poner(i, { impresora: e.target.value })} />
+            </label>
+          )}
+          {(b.tipo === 'fotos' || b.tipo === 'clima') && <p className="pn-ayuda">{b.tipo === 'fotos' ? 'Abre una lista con un botón por cada impresora conocida, para pedirle la foto.' : 'Muestra y lee el clima.'}</p>}
           <div className="pn-fila">
             <button className="pn-ficha" onClick={() => mover(i, -1)} disabled={i === 0} aria-label="Subir">
               ↑
@@ -267,6 +285,8 @@ function EditorBotones({ lista, cambiar, probar, anidado }: { lista: BotonTabler
             <option value="sistema">Sistema (bloquear, suspender…)</option>
             <option value="temporizador">Temporizador</option>
             <option value="impresoras">Estado de las impresoras</option>
+            <option value="fotos">Fotos de las impresoras (lista automática)</option>
+            <option value="foto">Foto de una impresora</option>
             <option value="clima">Clima</option>
           </select>
           <button className="pn-btn secundario" onClick={() => cambiar([...lista, botonNuevo(tipoNuevo)])}>

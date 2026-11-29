@@ -11,13 +11,23 @@ export const ACCIONES_SISTEMA = ['bloquear', 'pantalla_off', 'suspender', 'apaga
 export const CON_CONFIRMACION = new Set(['suspender', 'apagar'])
 /** Tipos que ejecuta la PC; los demás ("impresoras", "clima", "temporizador") los resuelve el celu. Un submenú abre su app (si tiene destino). */
 export const TIPOS_PC = ['abrir', 'medio', 'sistema', 'submenu', 'escena']
-export const TIPOS = [...TIPOS_PC, 'impresoras', 'clima', 'temporizador']
+export const TIPOS = [...TIPOS_PC, 'impresoras', 'fotos', 'foto', 'clima', 'temporizador']
+/** Filtros del botón de impresoras: solo las que están imprimiendo, o solo las que tienen algún problema. */
+export const FILTROS_IMPRESORAS = ['imprimiendo', 'problemas']
 
 const MAX_BOTONES = 40
 const MAX_HIJOS = 16
 const MAX_PASOS = 12
 /** Una escena puede abrir, tocar teclas, poner un temporizador, decir algo, bloquear o apagar la pantalla. Suspender y apagar solo con su botón (que pide confirmar). */
 export const TIPOS_PASO = ['abrir', 'medio', 'sistema', 'temporizador', 'decir']
+
+/** Impresoras: un submenú con el estado, las fotos (una lista que arma el celu con las impresoras que conoce) y dos resúmenes. */
+const hijosImpresoras = [
+  { id: 'imp_estado', tipo: 'impresoras', nombre: 'Estado', icono: '📋' },
+  { id: 'imp_fotos', tipo: 'fotos', nombre: 'Fotos', icono: '📷' },
+  { id: 'imp_curso', tipo: 'impresoras', nombre: 'En curso', icono: '⏳', filtro: 'imprimiendo' },
+  { id: 'imp_problemas', tipo: 'impresoras', nombre: 'Problemas', icono: '⚠️', filtro: 'problemas' },
+]
 
 /** Spotify: un submenú con sus controles (se muestran en media pantalla, con Nooby bailando mientras suena). */
 const hijosSpotify = [
@@ -38,7 +48,7 @@ const hijosControlesPc = [
 ]
 
 export const BOTONES_DE_FABRICA = [
-  { id: 'impresoras', tipo: 'impresoras', nombre: 'Impresoras', icono: '🖨️' },
+  { id: 'impresoras', tipo: 'submenu', nombre: 'Impresoras', icono: 'svg:imp3d', hijos: hijosImpresoras },
   { id: 'spotify', tipo: 'submenu', nombre: 'Spotify', icono: '🎵', destino: 'spotify:', hijos: hijosSpotify },
   {
     id: 'trabajar',
@@ -99,7 +109,7 @@ function limpiarBoton(b, anidado = false) {
   if (!TIPOS.includes(b.tipo)) return { error: 'tipo desconocido: ' + String(b.tipo) }
   const nombre = texto(b.nombre, 24)
   if (!nombre) return { error: 'falta el nombre' }
-  const icono = texto(b.icono, 8) || '🔘'
+  const icono = texto(b.icono, 12) || '🔘'
   const id = typeof b.id === 'string' && /^[a-z0-9_-]{1,24}$/.test(b.id) ? b.id : ''
   const base = { id, tipo: b.tipo, nombre, icono }
   if (b.tipo === 'abrir') {
@@ -113,6 +123,15 @@ function limpiarBoton(b, anidado = false) {
   if (b.tipo === 'sistema') {
     if (!ACCIONES_SISTEMA.includes(b.accion)) return { error: 'acción inválida en "' + nombre + '"' }
     return { ...base, accion: b.accion }
+  }
+  if (b.tipo === 'impresoras') {
+    if (b.filtro != null && b.filtro !== '' && !FILTROS_IMPRESORAS.includes(b.filtro)) return { error: 'filtro inválido en "' + nombre + '"' }
+    return { ...base, ...(b.filtro ? { filtro: b.filtro } : {}) }
+  }
+  if (b.tipo === 'foto') {
+    const impresora = texto(b.impresora, 24)
+    if (!impresora) return { error: 'falta el nombre de la impresora en "' + nombre + '"' }
+    return { ...base, impresora }
   }
   if (b.tipo === 'temporizador') {
     const minutos = Number(b.minutos)
