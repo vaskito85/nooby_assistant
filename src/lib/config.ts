@@ -16,6 +16,10 @@ export interface Ajustes {
   lon: number
   /** Hablar en voz alta además del sonido. */
   voz: boolean
+  /** 'tablero' = botones y avisos con voz (sin IA ni micrófono); 'asistente' = el modo anterior, con voz e IA. */
+  modo: 'tablero' | 'asistente'
+  /** Minutos sin tocar el celu para que quede la cara de fondo con animaciones (0 = nunca). */
+  descansoMin: number
   /** Cómo te llama ("Sí, Ger"). */
   nombre: string
   /** Cómo se llama la frase para despertarlo (solo para mostrarla al entrenar). */
@@ -39,6 +43,8 @@ export const porDefecto: Ajustes = {
   lat: -38.72,
   lon: -62.27,
   voz: true,
+  modo: 'tablero',
+  descansoMin: 10,
   nombre: 'Ger',
   fraseLlamado: 'che nooby',
   llamadas: [],
@@ -87,6 +93,8 @@ export function aRemota(a: Ajustes): ConfigRemota {
     lat: a.lat,
     lon: a.lon,
     voz: a.voz,
+    modo: a.modo,
+    descansoMin: a.descansoMin,
     nombre: a.nombre,
     fraseLlamado: a.fraseLlamado,
     llamadas: a.llamadas,
@@ -133,6 +141,8 @@ export function aplicarRemota(actual: Ajustes, crudo: unknown): Ajustes {
     lat: num(c.lat, -90, 90, actual.lat),
     lon: num(c.lon, -180, 180, actual.lon),
     voz: typeof c.voz === 'boolean' ? c.voz : actual.voz,
+    modo: c.modo === 'tablero' || c.modo === 'asistente' ? c.modo : actual.modo,
+    descansoMin: num(c.descansoMin, 0, 240, actual.descansoMin),
     nombre: typeof c.nombre === 'string' && c.nombre.trim() && c.nombre.length <= 30 ? c.nombre.trim() : actual.nombre,
     fraseLlamado: limpiarFrase(c.fraseLlamado, actual.fraseLlamado),
     llamadas: Array.isArray(c.llamadas) ? limpiarLlamadas(c.llamadas) : actual.llamadas,

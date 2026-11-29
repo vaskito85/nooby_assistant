@@ -23,6 +23,15 @@
 ## Hecho (v0.3.2)
 - [x] Palabra clave con gramática cerrada (llamado/libre) y freno automático de la cámara
 
+## Hecho (v0.12.0)
+- [x] Modo tablero (fase 1): botones en el celu (abrir apps, música/volumen, bloquear/suspender/apagar con confirmación, impresoras, clima, temporizadores), tres pantallas (botones / mitad y mitad / cara de fondo), editor en el panel
+
+## Pendiente del tablero
+- [ ] Fase 2: frases guardadas con pronunciación, avisos con silencio nocturno, tareas con horario, escenas ("A trabajar")
+- [ ] Fase 3: animaciones del descanso (pescar, bicicleta, soga, mate, hamaca, leer, mirar la impresora, lluvia y noche según clima y hora)
+- [ ] Fase 4 (opcional): IA como ayudante del panel (explicar errores de impresora, fichas de producto, resumen de la semana)
+- [ ] APK: apagar del todo el micrófono y Vosk en modo tablero
+
 ## Hecho (v0.11.0)
 - [x] Listas de verdad (compras, pendientes…) por voz, IA y panel; modelo principal qwen3.8-27b sin razonamiento con gpt-oss de respaldo; herramientas de IA según el tema (menos tokens); comparador de modelos en el panel
 

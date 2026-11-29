@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Cara, type Humor } from './Cara'
 import { ClimaAnimado } from './ClimaAnimado'
+import { Tablero } from './Tablero'
 import { VisorFoto } from './VisorFoto'
 import { PanelAviso } from './PanelAviso'
 import { RelojAnimado } from './RelojAnimado'
@@ -23,7 +24,7 @@ import { callar, desbloquear, hablar, sonar, type Sonido } from './lib/audio'
 import { frase, pedirClima, type Clima } from './lib/clima'
 import { escenaClima } from './lib/escenas'
 import { aplicarRemota, cargarAjustes, guardarAjustes, limpiarLlamadas, temaConfig, type Ajustes } from './lib/config'
-import { accionLista, leerListas, guardarBitacora, quitarUltimasBitacora, charlarIA, transcribirAudio, conectarLocal, estadoLocal, cancelarAgendaServidor, cancelarPedidoFoto, crearAgenda, guardarConfigLocal, leerAgenda, leerImpresoras, pedirFoto, urlFoto, type AgendaItem } from './lib/canalLocal'
+import { type BotonTablero, ejecutarBoton, leerTablero, accionLista, leerListas, guardarBitacora, quitarUltimasBitacora, charlarIA, transcribirAudio, conectarLocal, estadoLocal, cancelarAgendaServidor, cancelarPedidoFoto, crearAgenda, guardarConfigLocal, leerAgenda, leerImpresoras, pedirFoto, urlFoto, type AgendaItem } from './lib/canalLocal'
 import { conectarNtfy } from './lib/ntfy'
 import { Presencia } from './lib/presencia'
 import { Sentado } from './lib/sentado'
@@ -92,6 +93,13 @@ function minutos(ms: number) {
 export function App() {
   const [ajustes, setAjustes] = useState<Ajustes>(cargarAjustes)
   const [fase, setFase] = useState<'inicio' | 'activo'>('inicio')
+  // Modo tablero: botones (los arma el panel de la PC) y tres pantallas: solo botones, mitad cara y mitad botones, y la cara de fondo.
+  const [botones, setBotones] = useState<BotonTablero[]>([])
+  const [pantalla, setPantalla] = useState<'tablero' | 'mixto' | 'descanso'>('tablero')
+  const [mensajeTablero, setMensajeTablero] = useState('')
+  const [confirmando, setConfirmando] = useState<BotonTablero | null>(null)
+  const ultimoToque = useRef(Date.now())
+  const timerMensaje = useRef<number | null>(null)
   const [presente, setPresente] = useState(false)
   const [conCamara, setConCamara] = useState(false)
   const [sentadoMin, setSentadoMin] = useState(0) // solo minutos enteros: no re-renderiza 8 veces por segundo
@@ -141,6 +149,7 @@ export function App() {
   // Los ajustes cambian desde la PC; los timers leen siempre el valor vigente por ref.
   const ajustesRef = useRef(ajustes)
   ajustesRef.current = ajustes
+  const modoTablero = ajustes.modo === 'tablero'
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const presencia = useRef<Presencia | null>(null)
@@ -460,6 +469,7 @@ export function App() {
         lanzarAviso(texto, 'alarma', true, { tipo: it.tipo })
         void refrescarAgenda()
       },
+      alTablero: () => void cargarBotones(),
       alFoto: (f) =>
         setFotos((previas) =>
           [
@@ -530,6 +540,20 @@ export function App() {
   }
 
   // Las notas chicas (errores, "Contador en cero"…) también se van solas a los 5 segundos. El estado de arriba ("Sin cámara") queda.
+  // Tablero: se piden los botones al arrancar. Si no se toca el celu en un rato, queda la cara de fondo (un toque la saca).
+  useEffect(() => {
+    if (modoTablero) void cargarBotones()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modoTablero, fase])
+  useEffect(() => {
+    if (!modoTablero) return
+    const id = window.setInterval(() => {
+      const min = ajustesRef.current.descansoMin
+      if (min > 0 && Date.now() - ultimoToque.current > min * 60_000) setPantalla((p) => (p === 'descanso' ? p : 'descanso'))
+    }, 10_000)
+    return () => window.clearInterval(id)
+  }, [modoTablero])
+
   useEffect(() => {
     if (!nota) return
     const id = window.setTimeout(() => setNota(''), CIERRE_MENSAJE_MS)
@@ -873,6 +897,58 @@ export function App() {
     window.setTimeout(() => setHablando(false), Math.max(2500, texto.length * 75))
   }
 
+  /** El estado de las impresoras: dibujado en lugar de la cara y leído en voz alta (o solo dicho si no hay un informe reciente). */
+  const verImpresoras = () => {
+    void leerImpresoras()
+      .then((d) => {
+        const texto = describirImpresoras(d, Date.now())
+        const vigente = d.ts != null && Date.now() - d.ts <= INFORME_VIGENTE_MS && d.impresoras.length > 0
+        if (vigente) {
+          // Con datos frescos: la impresora dibujada en lugar de la cara y una tarjeta por impresora al costado.
+          setInforme(d)
+          abrirVista({ tipo: 'impresoras', informe: d })
+          hablarSolo(texto, true)
+        } else {
+          responder(texto) // sin datos (o viejos) no hay nada que dibujar: solo lo dice
+        }
+      })
+      .catch(() => responder('No pude consultar las impresoras.'))
+  }
+
+  // ---------- tablero ----------
+  const cargarBotones = async () => {
+    try {
+      setBotones(await leerTablero())
+    } catch {
+      /* sin servidor: quedan los que había */
+    }
+  }
+  const avisarTablero = (texto: string) => {
+    setMensajeTablero(texto)
+    if (timerMensaje.current) window.clearTimeout(timerMensaje.current)
+    timerMensaje.current = window.setTimeout(() => setMensajeTablero(''), 2500)
+  }
+  const mandarBoton = (b: BotonTablero, confirmado = false) => {
+    avisarTablero(b.tipo === 'abrir' ? 'Abriendo ' + b.nombre + '…' : b.nombre + '…')
+    void ejecutarBoton(b.id, confirmado).then((r) => {
+      if (!r.ok) avisarTablero(r.error ?? 'No se pudo')
+    })
+  }
+  const pulsarBoton = (b: BotonTablero) => {
+    ultimoToque.current = Date.now()
+    if (b.tipo === 'impresoras') verImpresoras()
+    else if (b.tipo === 'clima') void verClima({ cerrarEn: 15_000, forzarVoz: true })
+    else if (b.tipo === 'temporizador') {
+      void crearAgenda({ tipo: 'temporizador', texto: '', enMs: (b.minutos ?? 5) * 60_000 })
+        .then(() => {
+          void refrescarAgenda()
+          avisarTablero('Temporizador de ' + (b.minutos ?? 5) + ' min')
+        })
+        .catch(() => avisarTablero('No pude poner el temporizador'))
+    } else if (b.tipo === 'sistema' && (b.accion === 'suspender' || b.accion === 'apagar')) setConfirmando(b) // estas dos piden confirmar
+    else mandarBoton(b)
+  }
+
   const ejecutar = (orden: Orden, texto = '') => {
     const { nombre } = ajustesRef.current
     const ahora = new Date()
@@ -948,20 +1024,7 @@ export function App() {
         void pedirVerImpresora(texto)
         break
       case 'impresoras':
-        void leerImpresoras()
-          .then((d) => {
-            const texto = describirImpresoras(d, Date.now())
-            const vigente = d.ts != null && Date.now() - d.ts <= INFORME_VIGENTE_MS && d.impresoras.length > 0
-            if (vigente) {
-              // Con datos frescos: la impresora dibujada en lugar de la cara y una tarjeta por impresora al costado.
-              setInforme(d)
-              abrirVista({ tipo: 'impresoras', informe: d })
-              hablarSolo(texto, true)
-            } else {
-              responder(texto) // sin datos (o viejos) no hay nada que dibujar: solo lo dice
-            }
-          })
-          .catch(() => responder('No pude consultar las impresoras.'))
+        verImpresoras()
         break
       case 'chau':
         cerrarVista()
@@ -1198,6 +1261,7 @@ export function App() {
 
   // Lo que oye el celu llega como texto (el APK solo hace de micrófono): acá se decide qué hacer.
   alOirRef.current = (d) => {
+    if (ajustesRef.current.modo === 'tablero') return // el tablero no escucha: se maneja con los botones
     const final = typeof d?.text === 'string'
     const texto = (final ? d.text : d?.partial) ?? ''
     if (!texto) return
@@ -1302,6 +1366,8 @@ export function App() {
 
   // Los ojos también siguen al dedo un ratito.
   const seguirDedo = (e: PointerEvent) => {
+    ultimoToque.current = Date.now()
+    setPantalla((p) => (p === 'descanso' ? 'tablero' : p))
     dedoActivo.current = true
     mirada.current?.apuntar((e.clientX / window.innerWidth - 0.5) * 2, (e.clientY / window.innerHeight - 0.5) * 2)
     if (timerDedo.current) window.clearTimeout(timerDedo.current)
@@ -1331,6 +1397,8 @@ export function App() {
                 : 'normal'
 
   const enlaceOk = ntfyOk === true
+  // Pantalla del tablero (sin avisos ni vistas encima): solo botones, mitad y mitad, o la cara de fondo.
+  const enTablero = modoTablero && fase === 'activo' && !aviso && !vista
   // Cuenta regresiva del próximo temporizador (con la hora de la PC).
   const cuentaRegresiva = (() => {
     const tm = agenda.items.filter((i) => i.tipo === 'temporizador')
@@ -1355,7 +1423,7 @@ export function App() {
   const fotoAviso = aviso?.sonido === 'alarma' ? elegirFoto(fotos, aviso.en ?? 0, aviso.impresora) : null
 
   return (
-    <main className="app pantalla" onPointerDown={seguirDedo}>
+    <main className={`app pantalla${enTablero && pantalla === 'tablero' ? ' una-columna' : ''}${enTablero && pantalla === 'descanso' ? ' una-columna descanso' : ''}`} onPointerDown={seguirDedo}>
       <video ref={videoRef} className="video-oculto" playsInline muted />
 
       {fase === 'inicio' ? (
@@ -1371,9 +1439,25 @@ export function App() {
           )}
         </button>
       ) : (
+        enTablero && pantalla === 'tablero' ? (
+          // Pantalla completa de botones; la cara es un botón más.
+          <section className="lado-tablero">
+            <Tablero botones={botones} informe={informe} alPulsar={pulsarBoton} cara={() => setPantalla('mixto')} mensaje={mensajeTablero} />
+          </section>
+        ) : enTablero && pantalla === 'descanso' ? (
+          // Descanso: la cara de fondo (acá van las animaciones).
+          <section className="lado-descanso">
+            <Cara humor={humor} alTocar={alTocarCara} />
+          </section>
+        ) : (
         <>
           {/* Un lado: la cara, siempre en el mismo lugar y del mismo tamaño. */}
           <section className="lado-cara">
+            {enTablero && pantalla === 'mixto' && (
+              <button className="volver-tablero" onClick={() => setPantalla('tablero')} aria-label="Ver solo los botones">
+                ⤢
+              </button>
+            )}
             {aviso?.sonido === 'alarma' ? (
               // Aviso de la impresora: en el lugar de la cara, una impresora (mismo tamaño: nada se corre).
               aviso.tipo === 'temporizador' || aviso.tipo === 'recordatorio' ? (
@@ -1397,6 +1481,10 @@ export function App() {
 
           {/* El otro lado: zonas fijas, así nada se corre cuando cambia el contenido. */}
           <section className="lado-info">
+            {enTablero && pantalla === 'mixto' ? (
+              <Tablero compacto botones={botones} informe={informe} alPulsar={pulsarBoton} mensaje={mensajeTablero} />
+            ) : (
+              <>
             <p className="zona-estado">
               {!conCamara
                 ? 'Sin cámara'
@@ -1483,8 +1571,34 @@ export function App() {
                 nota && <p className="nota">{nota}</p>
               )}
             </div>
+              </>
+            )}
           </section>
         </>
+        )
+      )}
+
+      {confirmando && (
+        <div className="confirmar" role="alertdialog" aria-label="Confirmar">
+          <div className="confirmar-caja">
+            <p>{confirmando.accion === 'apagar' ? '¿Apagar la PC?' : '¿Suspender la PC?'}</p>
+            <div className="confirmar-botones">
+              <button className="boton" onClick={() => setConfirmando(null)}>
+                No
+              </button>
+              <button
+                className="boton grande"
+                onClick={() => {
+                  const b = confirmando
+                  setConfirmando(null)
+                  mandarBoton(b, true)
+                }}
+              >
+                Sí
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   )

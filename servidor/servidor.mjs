@@ -16,6 +16,7 @@ import { GET as pedirClima } from '../api/clima.js'
 import { crearBitacora, crearMemoria, esDia, claveDia } from './bitacora.mjs'
 import { crearUso, esperaDe } from './uso.mjs'
 import { crearListas, leerLista } from './listas.mjs'
+import { BOTONES_DE_FABRICA, crearAcciones, TIPOS_PC, validarBotones } from './acciones.mjs'
 import { charlar, describirCodigo, ErrorIA, ERRORES, limpiarMensajes, MODELO_POR_DEFECTO, MODELOS_ALTERNATIVOS, MODELOS_RETIRADOS, juntarPcm, transcribir } from './ia.mjs'
 
 const RAIZ = fileURLToPath(new URL('..', import.meta.url))
@@ -27,7 +28,7 @@ const PAQUETE = 'com.nooby.asistente'
 
 // ---------- configuración ----------
 const porDefecto = {
-  config: { sentadoMin: 60, aguaMin: 45, ciudad: 'Bahía Blanca', lat: -38.72, lon: -62.27, voz: true, nombre: 'Ger', fraseLlamado: 'che nooby', llamadas: [] },
+  config: { sentadoMin: 60, aguaMin: 45, ciudad: 'Bahía Blanca', lat: -38.72, lon: -62.27, voz: true, modo: 'tablero', descansoMin: 10, nombre: 'Ger', fraseLlamado: 'che nooby', llamadas: [] },
   servidor: {
     puerto: 8777,
     /** '127.0.0.1' = solo esta PC. '0.0.0.0' = también la red local (entonces /api/aviso pide token). */
@@ -98,6 +99,8 @@ function validarConfig(c, actual) {
     lat: num(c.lat, -90, 90, actual.lat),
     lon: num(c.lon, -180, 180, actual.lon),
     voz: typeof c.voz === 'boolean' ? c.voz : actual.voz,
+    modo: c.modo === 'tablero' || c.modo === 'asistente' ? c.modo : actual.modo,
+    descansoMin: num(c.descansoMin, 0, 240, actual.descansoMin),
     nombre: typeof c.nombre === 'string' && c.nombre.trim() && c.nombre.length <= 30 ? c.nombre.trim() : actual.nombre,
     fraseLlamado: validarFrase(c.fraseLlamado, actual.fraseLlamado),
     llamadas: Array.isArray(c.llamadas) ? validarLlamadas(c.llamadas) : actual.llamadas,
@@ -311,6 +314,32 @@ const memoria = crearMemoria(join(CARPETA, 'memoria.json'))
 // Cuánto se usa la IA (tokens, minutos de audio, cupo): se ve en el panel y se le puede preguntar a Nooby.
 const uso = crearUso(join(CARPETA, 'uso.json'))
 const listas = crearListas(join(CARPETA, 'listas.json'))
+
+// ---------- tablero: los botones del celu y lo que hacen en la PC ----------
+const ARCHIVO_TABLERO = join(CARPETA, 'tablero.json')
+function cargarTablero() {
+  try {
+    const v = validarBotones(JSON.parse(readFileSync(ARCHIVO_TABLERO, 'utf8')).botones)
+    if (v.botones) return v.botones
+  } catch {
+    /* sin archivo: se usan los de fábrica */
+  }
+  return structuredClone(BOTONES_DE_FABRICA)
+}
+let tablero = cargarTablero()
+function guardarTablero() {
+  mkdirSync(CARPETA, { recursive: true })
+  writeFileSync(ARCHIVO_TABLERO, JSON.stringify({ botones: tablero }, null, 2))
+}
+const acciones = crearAcciones()
+const pulsos = [] // para no ejecutar más de 8 acciones por segundo (un toque colgado no puede abrir 500 ventanas)
+function pulsoPermitido() {
+  const t = Date.now()
+  while (pulsos.length > 0 && t - pulsos[0] > 1000) pulsos.shift()
+  if (pulsos.length >= 8) return false
+  pulsos.push(t)
+  return true
+}
 
 // ---------- charla con IA: herramientas que puede usar ----------
 const claveIA = () => process.env.GROQ_API_KEY || estado.servidor.ia.clave
@@ -588,6 +617,7 @@ function vigilarActividadPc() {
   })
 }
 process.on('exit', () => {
+  acciones.cerrar()
   try {
     procesoActividad?.kill()
   } catch {
@@ -878,6 +908,48 @@ async function manejar(req, res) {
       }
     }
     if (req.method === 'DELETE') return json(res, 200, { borrados: memoria.borrarId(String(url.searchParams.get('id') ?? '')) })
+  }
+
+  if (ruta === '/api/tablero') {
+    if (req.method === 'GET') return json(res, 200, { botones: tablero })
+    if (req.method === 'PUT') {
+      if (!String(req.headers['content-type']).includes('application/json')) return json(res, 415, { error: 'usá application/json' })
+      try {
+        const v = validarBotones(JSON.parse(await leerCuerpo(req, 65536)).botones)
+        if (v.error) return json(res, 400, { error: v.error })
+        tablero = v.botones
+        guardarTablero()
+        emitir('tablero', { botones: tablero })
+        return json(res, 200, { botones: tablero })
+      } catch {
+        return json(res, 400, { error: 'JSON inválido' })
+      }
+    }
+    if (req.method === 'DELETE') {
+      // Volver a los botones de fábrica.
+      tablero = structuredClone(BOTONES_DE_FABRICA)
+      guardarTablero()
+      emitir('tablero', { botones: tablero })
+      return json(res, 200, { botones: tablero })
+    }
+  }
+
+  if (ruta === '/api/boton' && req.method === 'POST') {
+    // El celu (o el botón "Probar" del panel) manda el ID de un botón; lo que hace lo decide la lista guardada, nunca el pedido.
+    if (!String(req.headers['content-type']).includes('application/json')) return json(res, 415, { error: 'usá application/json' })
+    let c
+    try {
+      c = JSON.parse(await leerCuerpo(req))
+    } catch {
+      return json(res, 400, { error: 'JSON inválido' })
+    }
+    const b = tablero.find((x) => x.id === String(c.id))
+    if (!b) return json(res, 404, { error: 'no existe ese botón' })
+    if (!TIPOS_PC.includes(b.tipo)) return json(res, 400, { error: 'ese botón lo resuelve el celu' })
+    if (!pulsoPermitido()) return json(res, 429, { error: 'demasiados toques seguidos' })
+    const r = await acciones.ejecutar(b, { confirmado: c.confirmado === true })
+    if (!r.ok) console.log(`[boton] ${b.nombre}: ${r.error}`)
+    return json(res, r.ok ? 200 : r.confirmar ? 409 : 500, r)
   }
 
   if (ruta === '/api/listas') {

@@ -50,6 +50,8 @@ export interface Escuchas {
   alImpresoras?: (informe: import('./impresoras').InformeImpresoras) => void
   /** Venció un temporizador o recordatorio de la agenda (el servidor de la PC lo dispara). */
   alAgenda?: (item: AgendaItem) => void
+  /** Se cambió el tablero de botones en el panel: hay que volver a pedirlo. */
+  alTablero?: () => void
   /** El agente mandó una foto de una impresora (el celu la pide aparte con urlFoto). */
   alFoto?: (foto: { impresora: string; nombre: string; ts: number }) => void
 }
@@ -99,6 +101,7 @@ export function conectarLocal(e: Escuchas): () => void {
       })
     }
   })
+  al('tablero', () => e.alTablero?.())
   al('impresoras', (d) => {
     if (Array.isArray(d.impresoras)) e.alImpresoras?.(d as unknown as import('./impresoras').InformeImpresoras)
   })
@@ -470,4 +473,59 @@ export interface ResultadoModelo {
 export async function compararModelos(): Promise<{ resultados: ResultadoModelo[]; actual: string } | { error: string }> {
   const r = await fetch('/api/ia/comparar', { method: 'POST' })
   return r.json()
+}
+
+// ---------- tablero de botones ----------
+export type TipoBoton = 'abrir' | 'medio' | 'sistema' | 'impresoras' | 'clima' | 'temporizador'
+
+export interface BotonTablero {
+  id: string
+  tipo: TipoBoton
+  nombre: string
+  icono: string
+  /** abrir: programa, página o carpeta. */
+  destino?: string
+  /** medio: playpause | siguiente | anterior | vol_mas | vol_menos | silencio. */
+  tecla?: string
+  /** sistema: bloquear | pantalla_off | suspender | apagar. */
+  accion?: string
+  /** temporizador: duración. */
+  minutos?: number
+}
+
+export async function leerTablero(): Promise<BotonTablero[]> {
+  const r = await fetch('/api/tablero', { cache: 'no-store' })
+  if (!r.ok) throw new Error('tablero ' + r.status)
+  return ((await r.json()) as { botones: BotonTablero[] }).botones
+}
+
+/** Guarda la lista de botones (el celu la recibe al instante). Devuelve la lista validada o tira el motivo. */
+export async function guardarTablero(botones: Omit<BotonTablero, 'id'>[] | BotonTablero[]): Promise<BotonTablero[]> {
+  const r = await fetch('/api/tablero', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ botones }) })
+  const j = (await r.json().catch(() => ({}))) as { botones?: BotonTablero[]; error?: string }
+  if (!r.ok || !j.botones) throw new Error(j.error ?? 'tablero ' + r.status)
+  return j.botones
+}
+
+export async function restaurarTablero(): Promise<BotonTablero[]> {
+  const r = await fetch('/api/tablero', { method: 'DELETE' })
+  if (!r.ok) throw new Error('tablero ' + r.status)
+  return ((await r.json()) as { botones: BotonTablero[] }).botones
+}
+
+export interface ResultadoBoton {
+  ok: boolean
+  error?: string
+  /** Hay que preguntar "¿seguro?" y volver a mandar con confirmado: true. */
+  confirmar?: boolean
+}
+
+/** Le pide a la PC que ejecute un botón (por su ID: la PC decide qué hace). */
+export async function ejecutarBoton(id: string, confirmado = false): Promise<ResultadoBoton> {
+  try {
+    const r = await fetch('/api/boton', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, confirmado }) })
+    return (await r.json()) as ResultadoBoton
+  } catch {
+    return { ok: false, error: 'no hay conexión con la PC' }
+  }
 }
