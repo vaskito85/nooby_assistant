@@ -51,6 +51,6 @@ describe('elegirEscenaDescanso', () => {
 
 describe('nombres', () => {
   it('cada escena tiene su nombre', () => {
-    for (const e of ['playa', 'paseo', 'paraguas', 'pescar', 'bici', 'soga', 'mate', 'dormir'] as EscenaNooby[]) expect(NOMBRES_ESCENAS[e]).toBeTruthy()
+    for (const e of ['playa', 'paseo', 'paraguas', 'pescar', 'bici', 'soga', 'mate', 'dormir', 'baile'] as EscenaNooby[]) expect(NOMBRES_ESCENAS[e]).toBeTruthy()
   })
 })

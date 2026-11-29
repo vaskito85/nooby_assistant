@@ -60,9 +60,9 @@ export function Cara({ humor, alTocar, bateria }: { humor: Humor; alTocar?: () =
         <rect className="placa-aro" x="6" y="6" width="488" height="388" rx="176" />
         <rect className="placa" x="14" y="14" width="472" height="372" rx="170" />
 
-        {/* La batería del celu, en la frente de Nooby (no se inclina ni rebota con los gestos). */}
+        {/* La batería del celu, chiquita en la esquina de abajo a la derecha, afuera de la placa (no se inclina ni rebota con los gestos). */}
         {bateria && (
-          <g className="bateria" role="img" aria-label={'Batería ' + Math.round(bateria.nivel * 100) + ' por ciento' + (bateria.cargando ? ', cargando' : '')} transform="translate(206 22)">
+          <g className="bateria" role="img" aria-label={'Batería ' + Math.round(bateria.nivel * 100) + ' por ciento' + (bateria.cargando ? ', cargando' : '')} transform="translate(426 372) scale(0.8)">
             <rect className="bat-cuerpo" x="0" y="0" width="76" height="28" rx="7" />
             <rect className="bat-punta" x="78" y="9" width="5" height="10" rx="2" />
             <rect

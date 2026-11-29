@@ -26,6 +26,9 @@
 ## Hecho (v0.12.0)
 - [x] Modo tablero (fase 1): botones en el celu (abrir apps, música/volumen, bloquear/suspender/apagar con confirmación, impresoras, clima, temporizadores), tres pantallas (botones / mitad y mitad / cara de fondo), editor en el panel
 
+## Hecho (v0.15.1)
+- [x] Nooby rehecho más lindo (cuerpito chibi con panza, orejitas, manoplas y zapatillas), mate derecho que toma con los ojos cerrados, bici inclinada, escena de baile con 4 pasos (brazos al cielo, disco, saltitos, twist) cuando suena música (submenú y descanso), batería chiquita en la esquina
+
 ## Hecho (v0.15.0)
 - [x] Aviso flotante sin mover los botones, batería en la cara, vistas que vuelven solas, cartel de canción, submenú Controles PC y Nooby con cuerpo: clima (playa/paseo/paraguas) y descanso (pescar, bici, soga, mate, dormir)
 

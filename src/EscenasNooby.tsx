@@ -2,10 +2,12 @@ import { useId, type ReactNode } from 'react'
 import type { EscenaNooby } from './lib/escenasNooby'
 
 // Nooby con cuerpo, en escenas animadas (SVG con animaciones SMIL, lentas y suaves). Cada escena ocupa el mismo cuadro que la cara
-// (500 × 400), así nada se corre. Hay dos usos: el clima (playa, paseo, paraguas) y el descanso (pescar, bici, soga, mate, dormir).
+// (500 × 400), así nada se corre. Hay dos usos: el clima (playa, paseo, paraguas) y el descanso (pescar, bici, soga, mate, dormir),
+// más el baile (cuando suena música).
 
 const TEAL = '#2dd4bf'
 const TEAL_OSC = '#0f766e'
+const TEAL_CLARO = '#99f6e4'
 const PLACA = '#16243f'
 const RIM = '#5eead4'
 const CEJA = '#9af0e3'
@@ -15,14 +17,14 @@ const SPLINE = '0.45 0 0.55 1'
 const tiempos = (n: number) => Array.from({ length: n }, (_, i) => (i / (n - 1)).toFixed(3)).join(';')
 const curvas = (n: number) => Array.from({ length: n - 1 }, () => SPLINE).join(';')
 
-/** Gira un grupo entre ángulos (en grados) alrededor de (cx, cy). */
-function Rotar({ v, dur, demora = 0, cx = 0, cy = 0, lineal = false }: { v: number[]; dur: number; demora?: number; cx?: number; cy?: number; lineal?: boolean }) {
+/** Gira un grupo entre ángulos (en grados) alrededor de (cx, cy). `kt` son los instantes (0..1) de cada ángulo; si no, van parejos. */
+function Rotar({ v, dur, demora = 0, cx = 0, cy = 0, lineal = false, kt }: { v: number[]; dur: number; demora?: number; cx?: number; cy?: number; lineal?: boolean; kt?: number[] }) {
   return (
     <animateTransform
       attributeName="transform"
       type="rotate"
       values={v.map((a) => `${a} ${cx} ${cy}`).join(';')}
-      keyTimes={tiempos(v.length)}
+      keyTimes={kt ? kt.join(';') : tiempos(v.length)}
       calcMode={lineal ? 'linear' : 'spline'}
       keySplines={lineal ? undefined : curvas(v.length)}
       dur={`${dur}s`}
@@ -53,61 +55,71 @@ function Parpadear({ valores, dur, demora = 0 }: { valores: number[]; dur: numbe
   return <animate attributeName="opacity" values={valores.join(';')} keyTimes={tiempos(valores.length)} dur={`${dur}s`} begin={`${demora}s`} repeatCount="indefinite" />
 }
 
-// ---------- el cuerpo de Nooby (origen: la base del cuello; la cabeza queda arriba, el torso abajo) ----------
+// ---------- el cuerpo de Nooby ----------
+// Proporciones "chibi": cabeza grande, cuerpito de frijol con panza clara, brazos y piernas cortitos con contorno oscuro, manoplas y zapatillas.
+// Origen: la base del cuello. La cabeza queda arriba (hasta y = -98), el torso abajo (hasta y = 56), las caderas en y = 52 y los hombros en y = 10.
 type Boca = 'sonrisa' | 'abierta' | 'o'
 
-function Cabeza({ gafas = false, boca = 'sonrisa', dormida = false, extra }: { gafas?: boolean; boca?: Boca; dormida?: boolean; extra?: ReactNode }) {
+function Cabeza({ gafas = false, boca = 'sonrisa', dormida = false, extra, anima, quieta = false }: { gafas?: boolean; boca?: Boca; dormida?: boolean; extra?: ReactNode; anima?: ReactNode; quieta?: boolean }) {
   return (
-    <g transform="translate(0 -50)">
-      <rect x="-60" y="-48" width="120" height="96" rx="34" fill={PLACA} stroke={RIM} strokeWidth="4" />
-      <ellipse cx="-38" cy="14" rx="11" ry="7" fill="#ff8fab" opacity="0.35" />
-      <ellipse cx="38" cy="14" rx="11" ry="7" fill="#ff8fab" opacity="0.35" />
-      {dormida ? (
-        <g fill="none" stroke="#eef4ff" strokeWidth="4" strokeLinecap="round">
-          <path d="M-38 -6 Q-24 4 -10 -6" />
-          <path d="M10 -6 Q24 4 38 -6" />
-        </g>
-      ) : (
-        <>
-          <ellipse cx="-24" cy="-8" rx="13" ry="15" fill="#eef4ff" />
-          <ellipse cx="24" cy="-8" rx="13" ry="15" fill="#eef4ff" />
-          <circle cx="-22" cy="-6" r="8" fill={TEAL} />
-          <circle cx="26" cy="-6" r="8" fill={TEAL} />
-          <circle cx="-22" cy="-6" r="4" fill="#0b1224" />
-          <circle cx="26" cy="-6" r="4" fill="#0b1224" />
-          <circle cx="-25" cy="-9" r="2.2" fill="#fff" />
-          <circle cx="23" cy="-9" r="2.2" fill="#fff" />
-          <g fill={PLACA}>
-            <ellipse cx="-24" cy="-8" rx="14" ry="16" opacity="0">
-              <Parpadear valores={[0, 0, 1, 0, 0]} dur={4.2} />
-            </ellipse>
-            <ellipse cx="24" cy="-8" rx="14" ry="16" opacity="0">
-              <Parpadear valores={[0, 0, 1, 0, 0]} dur={4.2} />
-            </ellipse>
+    <g>
+      {/* la cabeza se ladea un poquito, como si respirara (alrededor del cuello) */}
+      {anima ?? (quieta ? null : <Rotar v={[-2.5, 2.5, -2.5]} dur={4.6} />)}
+      <g transform="translate(0 -50)">
+        {/* orejitas (auriculares) */}
+        <rect x="-69" y="-12" width="12" height="30" rx="6" fill={TEAL} stroke={TEAL_OSC} strokeWidth="2.5" />
+        <rect x="57" y="-12" width="12" height="30" rx="6" fill={TEAL} stroke={TEAL_OSC} strokeWidth="2.5" />
+        <rect x="-60" y="-48" width="120" height="96" rx="36" fill={PLACA} stroke={RIM} strokeWidth="4" />
+        <ellipse cx="-39" cy="15" rx="11" ry="7" fill="#ff8fab" opacity="0.4" />
+        <ellipse cx="39" cy="15" rx="11" ry="7" fill="#ff8fab" opacity="0.4" />
+        {dormida ? (
+          <g fill="none" stroke="#eef4ff" strokeWidth="4" strokeLinecap="round">
+            <path d="M-38 -6 Q-24 4 -10 -6" />
+            <path d="M10 -6 Q24 4 38 -6" />
           </g>
-          <g fill="none" stroke={CEJA} strokeWidth="4" strokeLinecap="round">
-            <path d="M-38 -30 Q-24 -37 -10 -31" />
-            <path d="M10 -31 Q24 -37 38 -30" />
+        ) : (
+          <>
+            <ellipse cx="-24" cy="-8" rx="13" ry="15" fill="#eef4ff" />
+            <ellipse cx="24" cy="-8" rx="13" ry="15" fill="#eef4ff" />
+            <circle cx="-22" cy="-6" r="8.5" fill={TEAL} />
+            <circle cx="26" cy="-6" r="8.5" fill={TEAL} />
+            <circle cx="-22" cy="-6" r="4.2" fill="#0b1224" />
+            <circle cx="26" cy="-6" r="4.2" fill="#0b1224" />
+            <circle cx="-25" cy="-10" r="2.6" fill="#fff" />
+            <circle cx="23" cy="-10" r="2.6" fill="#fff" />
+            <g fill={PLACA}>
+              <ellipse cx="-24" cy="-8" rx="14" ry="16" opacity="0">
+                <Parpadear valores={[0, 0, 1, 0, 0]} dur={4.2} />
+              </ellipse>
+              <ellipse cx="24" cy="-8" rx="14" ry="16" opacity="0">
+                <Parpadear valores={[0, 0, 1, 0, 0]} dur={4.2} />
+              </ellipse>
+            </g>
+            <g fill="none" stroke={CEJA} strokeWidth="4" strokeLinecap="round">
+              <path d="M-38 -30 Q-24 -37 -10 -31" />
+              <path d="M10 -31 Q24 -37 38 -30" />
+            </g>
+          </>
+        )}
+        {extra}
+        {gafas && (
+          <g>
+            <rect x="-44" y="-22" width="36" height="24" rx="9" fill="#0b1224" stroke="#e2e8f0" strokeWidth="2.5" />
+            <rect x="8" y="-22" width="36" height="24" rx="9" fill="#0b1224" stroke="#e2e8f0" strokeWidth="2.5" />
+            <path d="M-8 -12 H8" stroke="#e2e8f0" strokeWidth="3" />
+            <path d="M-38 -16 l8 -2 M14 -16 l8 -2" stroke="#7dd3fc" strokeWidth="2.5" strokeLinecap="round" opacity="0.7" />
           </g>
-        </>
-      )}
-      {extra}
-      {gafas && (
-        <g>
-          <rect x="-44" y="-22" width="36" height="24" rx="9" fill="#0b1224" stroke="#e2e8f0" strokeWidth="2.5" />
-          <rect x="8" y="-22" width="36" height="24" rx="9" fill="#0b1224" stroke="#e2e8f0" strokeWidth="2.5" />
-          <path d="M-8 -12 H8" stroke="#e2e8f0" strokeWidth="3" />
-          <path d="M-38 -16 l8 -2 M14 -16 l8 -2" stroke="#7dd3fc" strokeWidth="2.5" strokeLinecap="round" opacity="0.7" />
-        </g>
-      )}
-      {boca === 'sonrisa' && <path d="M-16 24 Q0 38 16 24" fill="none" stroke={RIM} strokeWidth="5" strokeLinecap="round" />}
-      {boca === 'abierta' && (
-        <>
-          <path d="M-18 24 Q0 50 18 24 Z" fill="#3b1624" stroke={RIM} strokeWidth="4" strokeLinejoin="round" />
-          <path d="M-9 27 Q0 33 9 27 Z" fill="#f6f8ff" />
-        </>
-      )}
-      {boca === 'o' && <ellipse cx="0" cy="30" rx="6" ry="7" fill="#3b1624" stroke={RIM} strokeWidth="3.5" />}
+        )}
+        {boca === 'sonrisa' && <path d="M-16 25 Q0 39 16 25" fill="none" stroke={RIM} strokeWidth="5" strokeLinecap="round" />}
+        {boca === 'abierta' && (
+          <>
+            <path d="M-18 24 Q0 51 18 24 Z" fill="#3b1624" stroke={RIM} strokeWidth="4" strokeLinejoin="round" />
+            <path d="M-9 27 Q0 33 9 27 Z" fill="#f6f8ff" />
+            <ellipse cx="0" cy="38" rx="7" ry="4" fill="#fb7185" />
+          </>
+        )}
+        {boca === 'o' && <ellipse cx="0" cy="30" rx="6" ry="7" fill="#3b1624" stroke={RIM} strokeWidth="3.5" />}
+      </g>
     </g>
   )
 }
@@ -115,26 +127,40 @@ function Cabeza({ gafas = false, boca = 'sonrisa', dormida = false, extra }: { g
 function Torso() {
   return (
     <g>
-      <rect x="-30" y="-4" width="60" height="74" rx="18" fill={TEAL} stroke={TEAL_OSC} strokeWidth="3" />
-      <circle cx="0" cy="30" r="9" fill="#0b1224" opacity="0.28" />
-      <circle cx="0" cy="30" r="4" fill="#eef4ff" opacity="0.8" />
+      <rect x="-28" y="-2" width="56" height="58" rx="25" fill={TEAL} stroke={TEAL_OSC} strokeWidth="3" />
+      <ellipse cx="0" cy="31" rx="16" ry="18" fill={TEAL_CLARO} opacity="0.6" />
+      <circle cx="0" cy="30" r="6.5" fill="#0b1224" opacity="0.25" />
+      <circle cx="0" cy="30" r="3.4" fill="#eef4ff" />
     </g>
   )
 }
 
-/** Un brazo o una pierna: un palito grueso con la punta redonda. Sale de (x, y) y apunta hacia abajo; `angulo` lo gira (o `giro` lo balancea). */
-function Miembro({ x, y, largo, angulo = 0, giro, ancho = 13, mano = true, children }: { x: number; y: number; largo: number; angulo?: number; giro?: { v: number[]; dur: number; demora?: number; lineal?: boolean }; ancho?: number; mano?: boolean; children?: ReactNode }) {
+type Giro = { v: number[]; dur: number; demora?: number; lineal?: boolean; kt?: number[] }
+
+/**
+ * Un brazo (manopla clara) o una pierna (con zapatilla): un palito grueso con contorno oscuro y la punta redonda. Sale de (x, y) y apunta
+ * hacia abajo; `angulo` lo gira (o `giro` lo balancea). Lo que se le pone adentro (`children`) viaja con él: el origen es el hombro y +y va a lo largo del brazo.
+ */
+function Miembro({ x, y, largo, angulo = 0, giro, ancho = 13, pierna = false, children }: { x: number; y: number; largo: number; angulo?: number; giro?: Giro; ancho?: number; pierna?: boolean; children?: ReactNode }) {
   const cuerpo = (
     <>
+      <line x1="0" y1="0" x2="0" y2={largo} stroke={TEAL_OSC} strokeWidth={ancho + 4.5} strokeLinecap="round" />
       <line x1="0" y1="0" x2="0" y2={largo} stroke={TEAL} strokeWidth={ancho} strokeLinecap="round" />
-      {mano && <circle cx="0" cy={largo} r={ancho / 2 + 2} fill="#99f6e4" stroke={TEAL_OSC} strokeWidth="2" />}
+      {pierna ? (
+        <g>
+          <ellipse cx="5" cy={largo + 2} rx="12" ry="7" fill="#f8fafc" stroke={TEAL_OSC} strokeWidth="2.5" />
+          <path d={`M-6 ${largo + 7} H16`} stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" />
+        </g>
+      ) : (
+        <circle cx="0" cy={largo} r={ancho / 2 + 3} fill={TEAL_CLARO} stroke={TEAL_OSC} strokeWidth="2.5" />
+      )}
       {children}
     </>
   )
   return giro ? (
     <g transform={`translate(${x} ${y})`}>
       <g>
-        <Rotar v={giro.v} dur={giro.dur} demora={giro.demora} lineal={giro.lineal} />
+        <Rotar v={giro.v} dur={giro.dur} demora={giro.demora} lineal={giro.lineal} kt={giro.kt} />
         {cuerpo}
       </g>
     </g>
@@ -143,13 +169,20 @@ function Miembro({ x, y, largo, angulo = 0, giro, ancho = 13, mano = true, child
   )
 }
 
-/** La figura entera ubicada en la escena. `bote` hace que suba y baje (caminar, saltar). */
-function Figura({ x, y, k = 0.9, bote, children }: { x: number; y: number; k?: number; bote?: { v: [number, number][]; dur: number; demora?: number; tiempos?: number[]; lineal?: boolean }; children: ReactNode }) {
+const Pierna = (p: { x: number; largo?: number; angulo?: number; giro?: Giro }) => <Miembro x={p.x} y={52} largo={p.largo ?? 34} angulo={p.angulo} giro={p.giro} ancho={14} pierna />
+const Brazo = (p: { lado: -1 | 1; largo?: number; angulo?: number; giro?: Giro; children?: ReactNode }) => (
+  <Miembro x={27 * p.lado} y={10} largo={p.largo ?? 36} angulo={p.angulo} giro={p.giro} ancho={12}>
+    {p.children}
+  </Miembro>
+)
+
+/** La figura entera ubicada en la escena (los pies quedan en y + 117 × k). `bote` hace que suba y baje (caminar, saltar). */
+function Figura({ x, y, k = 1, bote, children }: { x: number; y: number; k?: number; bote?: { v: [number, number][]; dur: number; demora?: number; tiempos?: number[]; lineal?: boolean }; children: ReactNode }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${k})`}>
       <g>
         {bote && <Mover v={bote.v} dur={bote.dur} demora={bote.demora} tiemposPropios={bote.tiempos} lineal={bote.lineal} />}
-        {children}
+        <g transform="translate(0 25)">{children}</g>
       </g>
     </g>
   )
@@ -252,15 +285,16 @@ function Playa({ dia }: { dia: boolean }) {
         <path d="M410 318 a16 16 0 0 1 14 8 h-28 a16 16 0 0 1 14 -8z" fill="#3b82f6" />
         <path d="M394 334 a16 16 0 0 0 16 16 v-16z" fill="#ef4444" />
       </g>
-      <Figura x={300} y={196} k={0.92} bote={{ v: [[0, 0], [0, -2], [0, 0]], dur: 2.4 }}>
-        <Miembro x={-14} y={66} largo={56} angulo={4} />
-        <Miembro x={14} y={66} largo={56} angulo={-4} />
+      <ellipse cx="300" cy="316" rx="46" ry="8" fill="#0b1224" opacity="0.15" />
+      <Figura x={300} y={196} bote={{ v: [[0, 0], [0, -2], [0, 0]], dur: 2.4 }}>
+        <Pierna x={-12} angulo={5} />
+        <Pierna x={12} angulo={-5} />
         <Torso />
-        <Miembro x={-30} y={14} largo={44} angulo={24}>
-          <rect x="-8" y="40" width="16" height="22" rx="3" fill="#fb923c" stroke="#fff" strokeWidth="2" />
-          <line x1="3" y1="40" x2="9" y2="22" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
-        </Miembro>
-        <Miembro x={30} y={14} largo={46} giro={{ v: [-150, -178, -150], dur: 0.9 }} />
+        <Brazo lado={-1} angulo={26}>
+          <rect x="-9" y="22" width="18" height="24" rx="3" fill="#fb923c" stroke="#fff" strokeWidth="2" />
+          <line x1="3" y1="22" x2="9" y2="6" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+        </Brazo>
+        <Brazo lado={1} giro={{ v: [-150, -178, -150], dur: 0.9 }} />
         <Cabeza gafas boca="sonrisa" />
       </Figura>
     </Marco>
@@ -296,21 +330,21 @@ function Paseo({ dia, paraguas = false }: { dia: boolean; paraguas?: boolean }) 
           <rect key={i} x={i * 80 + 20} y="364" width="44" height="6" rx="3" fill="#fff" opacity="0.7" />
         ))}
       </g>
-      <Figura x={250} y={206} k={0.92} bote={{ v: [[0, 0], [0, -4], [0, 0]], dur: 0.9 }}>
-        <Miembro x={-14} y={66} largo={58} giro={{ v: [-26, 26, -26], dur: 1.8 }} />
-        <Miembro x={14} y={66} largo={58} giro={{ v: [26, -26, 26], dur: 1.8 }} />
+      <Figura x={250} y={206} bote={{ v: [[0, 0], [0, -4], [0, 0]], dur: 0.9 }}>
+        <Pierna x={-12} giro={{ v: [-26, 26, -26], dur: 1.8 }} />
+        <Pierna x={12} giro={{ v: [26, -26, 26], dur: 1.8 }} />
         <Torso />
-        <Miembro x={-30} y={14} largo={46} giro={{ v: [24, -24, 24], dur: 1.8 }} />
+        <Brazo lado={-1} giro={{ v: [24, -24, 24], dur: 1.8 }} />
         {paraguas ? (
           <>
-            <Miembro x={30} y={14} largo={46} angulo={-100} />
-            <line x1="75" y1="-108" x2="75" y2="22" stroke="#334155" strokeWidth="5" strokeLinecap="round" />
-            <path d="M-62 -108 A92 62 0 0 1 122 -108 Z" fill="#f43f5e" />
-            <path d="M-62 -108 q23 14 46 0 q23 14 46 0 q23 14 46 0 q23 14 46 0" fill="#f43f5e" stroke="#f43f5e" strokeWidth="2" />
-            <path d="M30 -170 L30 -108" stroke="#fff" strokeWidth="3" opacity="0.5" />
+            <Brazo lado={1} angulo={-100} />
+            <line x1="62" y1="-112" x2="62" y2="6" stroke="#334155" strokeWidth="5" strokeLinecap="round" />
+            <path d="M-45 -112 A95 60 0 0 1 145 -112 Z" fill="#f43f5e" />
+            <path d="M-45 -112 q23.75 14 47.5 0 q23.75 14 47.5 0 q23.75 14 47.5 0 q23.75 14 47.5 0" fill="#f43f5e" stroke="#f43f5e" strokeWidth="2" />
+            <path d="M30 -164 L38 -118" stroke="#fff" strokeWidth="3" opacity="0.5" strokeLinecap="round" />
           </>
         ) : (
-          <Miembro x={30} y={14} largo={46} giro={{ v: [-24, 24, -24], dur: 1.8 }} />
+          <Brazo lado={1} giro={{ v: [-24, 24, -24], dur: 1.8 }} />
         )}
         <Cabeza boca="sonrisa" />
       </Figura>
@@ -337,7 +371,7 @@ function Paseo({ dia, paraguas = false }: { dia: boolean; paraguas?: boolean }) 
   )
 }
 
-/** Pescando en el muelle al atardecer: el flotador sube y baja y de vez en cuando salta un pez. */
+/** Pescando en el muelle al atardecer: sentado con las piernitas colgando, el flotador sube y baja y de vez en cuando salta un pez. */
 function Pescar() {
   return (
     <Marco fondo="#fcd9a8">
@@ -366,16 +400,16 @@ function Pescar() {
       {[34, 120, 230].map((x) => (
         <rect key={x} x={x - 5} y="278" width="10" height="70" fill="#78350f" />
       ))}
-      <Figura x={228} y={200} k={0.88} bote={{ v: [[0, 0], [0, -2], [0, 0]], dur: 3 }}>
-        <Miembro x={-14} y={64} largo={50} giro={{ v: [10, 22, 10], dur: 2.6 }} />
-        <Miembro x={14} y={64} largo={50} giro={{ v: [16, 4, 16], dur: 2.6 }} />
+      <Figura x={226} y={181} bote={{ v: [[0, 0], [0, -2], [0, 0]], dur: 3 }}>
+        <Pierna x={-12} largo={32} giro={{ v: [-60, -70, -60], dur: 2.8 }} />
+        <Pierna x={12} largo={32} giro={{ v: [-66, -56, -66], dur: 2.8 }} />
         <Torso />
-        <Miembro x={-30} y={14} largo={40} angulo={30} />
-        <Miembro x={30} y={14} largo={44} angulo={-72} />
+        <Brazo lado={-1} angulo={34} />
+        <Brazo lado={1} angulo={-72} />
         <Cabeza boca="sonrisa" />
       </Figura>
-      <line x1="288" y1="204" x2="420" y2="116" stroke="#78350f" strokeWidth="5" strokeLinecap="round" />
-      <line x1="420" y1="116" x2="420" y2="292" stroke="#f8fafc" strokeWidth="1.6" opacity="0.9" />
+      <line x1="289" y1="227" x2="420" y2="118" stroke="#78350f" strokeWidth="5" strokeLinecap="round" />
+      <line x1="420" y1="118" x2="420" y2="292" stroke="#f8fafc" strokeWidth="1.6" opacity="0.9" />
       <g>
         <Mover v={[[0, 0], [0, 7], [0, 0]]} dur={2.2} />
         <circle cx="420" cy="292" r="7" fill="#ef4444" />
@@ -389,8 +423,8 @@ function Pescar() {
   )
 }
 
-/** Dónde queda la rodilla de una pierna de dos tramos (cadera → rodilla → pie), con la rodilla hacia adelante. */
-function rodilla(cx: number, cy: number, px: number, py: number, l1: number, l2: number): [number, number] {
+/** Dónde queda la rodilla (o el codo) de un miembro de dos tramos (origen → articulación → punta). Se dobla hacia el lado de la izquierda de la dirección. */
+function articulacion(cx: number, cy: number, px: number, py: number, l1: number, l2: number): [number, number] {
   const dx = px - cx
   const dy = py - cy
   const d = Math.min(Math.hypot(dx, dy), l1 + l2 - 0.5)
@@ -401,20 +435,26 @@ function rodilla(cx: number, cy: number, px: number, py: number, l1: number, l2:
   return [cx + a * ux + h * uy, cy + a * uy - h * ux]
 }
 
-/** En bicicleta: las ruedas giran, las piernas pedalean y el paisaje pasa. */
+/** En bicicleta: inclinado hacia adelante, las ruedas giran, las piernas pedalean y el paisaje pasa. */
 function Bici() {
-  const cadera: [number, number] = [226, 252]
-  const pedal: [number, number] = [248, 326]
-  const R = 17
+  const cadera: [number, number] = [204, 272]
+  const pedal: [number, number] = [222, 334]
+  const R = 15
+  const manos: [number, number] = [300, 252]
   const pasos = 12
-  // Las piernas siguen los pedales (con un solo ciclo de 12 posiciones; la otra pierna va a medio ciclo de distancia).
+  const lean = 28
+  const rad = (lean * Math.PI) / 180
+  // hombro: (27, 10) del torso, girado `lean` grados alrededor de la cadera (0, 52)
+  const hx = 27
+  const hy = 10 - 52
+  const hombro: [number, number] = [cadera[0] + hx * Math.cos(rad) - hy * Math.sin(rad), cadera[1] + hx * Math.sin(rad) + hy * Math.cos(rad)]
   const trazo = (fase: number) => {
     const ds: string[] = []
     const ps: [number, number][] = []
     for (let i = 0; i <= pasos; i++) {
       const ang = ((i / pasos) * 360 + fase) * (Math.PI / 180)
       const p: [number, number] = [pedal[0] + R * Math.cos(ang), pedal[1] + R * Math.sin(ang)]
-      const k = rodilla(cadera[0], cadera[1], p[0], p[1], 48, 48)
+      const k = articulacion(cadera[0], cadera[1], p[0], p[1], 42, 42)
       ds.push(`M${cadera[0]} ${cadera[1]} L${k[0].toFixed(1)} ${k[1].toFixed(1)} L${p[0].toFixed(1)} ${p[1].toFixed(1)}`)
       ps.push(p)
     }
@@ -422,13 +462,26 @@ function Bici() {
   }
   const pierna1 = trazo(0)
   const pierna2 = trazo(180)
+  const brazo = (dx: number) => {
+    const m: [number, number] = [manos[0] + dx, manos[1] - Math.abs(dx) * 0.3]
+    const c = articulacion(m[0], m[1], hombro[0], hombro[1], 30, 30)
+    return { d: `M${hombro[0].toFixed(1)} ${hombro[1].toFixed(1)} L${c[0].toFixed(1)} ${c[1].toFixed(1)} L${m[0]} ${m[1]}`, m }
+  }
+  const brazoAtras = brazo(-5)
+  const brazoFrente = brazo(2)
+  const zapatilla = (ps: [number, number][]) => (
+    <ellipse rx="11" ry="6.5" fill="#f8fafc" stroke={TEAL_OSC} strokeWidth="2.5" cx={ps[0][0]} cy={ps[0][1] + 3}>
+      <animate attributeName="cx" values={ps.map((p) => p[0].toFixed(1)).join(';')} dur="1.1s" repeatCount="indefinite" calcMode="linear" />
+      <animate attributeName="cy" values={ps.map((p) => (p[1] + 3).toFixed(1)).join(';')} dur="1.1s" repeatCount="indefinite" calcMode="linear" />
+    </ellipse>
+  )
   const rueda = (cx: number) => (
-    <g transform={`translate(${cx} 326)`}>
-      <circle r="52" fill="none" stroke="#1e293b" strokeWidth="7" />
+    <g transform={`translate(${cx} 334)`}>
+      <circle r="44" fill="none" stroke="#1e293b" strokeWidth="7" />
       <g>
         <Rotar v={[0, 360]} dur={0.9} lineal />
         {[0, 45, 90, 135].map((a) => (
-          <line key={a} x1="0" y1="-50" x2="0" y2="50" stroke="#94a3b8" strokeWidth="2" transform={`rotate(${a})`} />
+          <line key={a} x1="0" y1="-42" x2="0" y2="42" stroke="#94a3b8" strokeWidth="2" transform={`rotate(${a})`} />
         ))}
       </g>
       <circle r="5" fill="#1e293b" />
@@ -446,11 +499,11 @@ function Bici() {
         <Mover v={[[0, 0], [-500, 0]]} dur={11} lineal />
         <path d="M0 290 Q125 232 250 286 T500 290 T750 286 T1000 290 V400 H0Z" fill="#86efac" />
       </g>
-      <rect y="352" width="500" height="50" fill="#94a3b8" />
+      <rect y="356" width="500" height="50" fill="#94a3b8" />
       <g>
         <Mover v={[[0, 0], [-100, 0]]} dur={0.6} lineal />
         {Array.from({ length: 8 }, (_, i) => (
-          <rect key={i} x={i * 100 + 10} y="374" width="52" height="6" rx="3" fill="#f8fafc" />
+          <rect key={i} x={i * 100 + 10} y="380" width="52" height="6" rx="3" fill="#f8fafc" />
         ))}
       </g>
       <g opacity="0.7" stroke="#fff" strokeWidth="3" strokeLinecap="round">
@@ -464,28 +517,34 @@ function Bici() {
       </g>
       <g>
         <Mover v={[[0, 0], [0, -3], [0, 0]]} dur={0.9} />
-        {rueda(172)}
-        {rueda(342)}
-        <g stroke="#ef4444" strokeWidth="7" strokeLinecap="round" fill="none">
-          <path d="M172 326 L248 326 L228 254 Z" />
-          <path d="M248 326 L320 254 L228 254" />
-          <path d="M320 254 L342 326" />
-          <path d="M320 254 L336 236" />
-        </g>
-        <path d="M214 248 h30" stroke="#1e293b" strokeWidth="8" strokeLinecap="round" />
-        {/* piernas que siguen los pedales */}
-        <path d={pierna2.ds.split(';')[0]} fill="none" stroke={TEAL_OSC} strokeWidth="12" strokeLinecap="round" strokeLinejoin="round">
+        {rueda(190)}
+        {rueda(310)}
+        {/* pierna y brazo de atrás */}
+        <path d={pierna2.ds.split(';')[0]} fill="none" stroke={TEAL_OSC} strokeWidth="14" strokeLinecap="round" strokeLinejoin="round">
           <animate attributeName="d" values={pierna2.ds} dur="1.1s" repeatCount="indefinite" calcMode="linear" />
         </path>
-        <Figura x={226} y={252 - 58 * 0.88} k={0.88}>
+        {zapatilla(pierna2.ps)}
+        <path d={brazoAtras.d} fill="none" stroke={TEAL_OSC} strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" />
+        <g stroke="#ef4444" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <path d="M190 334 L222 334 L206 282 Z" />
+          <path d="M206 282 L290 276 L222 334" />
+          <path d="M290 276 L310 334" />
+          <path d="M290 276 L296 252 L306 250" />
+        </g>
+        <path d="M188 280 h34" stroke="#1e293b" strokeWidth="8" strokeLinecap="round" />
+        <g transform={`translate(${cadera[0]} ${cadera[1]}) rotate(${lean}) translate(0 -52)`}>
           <Torso />
-          <Miembro x={-30} y={14} largo={104} angulo={-72} />
-          <Miembro x={30} y={14} largo={104} angulo={-72} />
-          <Cabeza boca="abierta" />
-        </Figura>
-        <path d={pierna1.ds.split(';')[0]} fill="none" stroke={TEAL} strokeWidth="13" strokeLinecap="round" strokeLinejoin="round">
+          <g transform={`rotate(${-lean + 4})`}>
+            <Cabeza boca="abierta" quieta />
+          </g>
+        </g>
+        {/* pierna y brazo de adelante */}
+        <path d={pierna1.ds.split(';')[0]} fill="none" stroke={TEAL} strokeWidth="14" strokeLinecap="round" strokeLinejoin="round">
           <animate attributeName="d" values={pierna1.ds} dur="1.1s" repeatCount="indefinite" calcMode="linear" />
         </path>
+        {zapatilla(pierna1.ps)}
+        <path d={brazoFrente.d} fill="none" stroke={TEAL} strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx={brazoFrente.m[0]} cy={brazoFrente.m[1]} r="9" fill={TEAL_CLARO} stroke={TEAL_OSC} strokeWidth="2.5" />
       </g>
     </Marco>
   )
@@ -493,9 +552,9 @@ function Bici() {
 
 /** Saltando la soga: la soga pasa por encima y por abajo en cada salto. */
 function Soga() {
-  const arriba = 'M184 232 Q250 -90 316 232'
-  const medio = 'M184 232 Q250 232 316 232'
-  const abajo = 'M184 232 Q250 460 316 232'
+  const arriba = 'M190 253 Q250 -22 310 253'
+  const medio = 'M190 253 Q250 253 310 253'
+  const abajo = 'M190 253 Q250 410 310 253'
   return (
     <Marco fondo="#fef3c7">
       <SolDia x={92} y={78} r={26} />
@@ -508,15 +567,15 @@ function Soga() {
           <circle cx={x} cy="228" r="38" fill="#16a34a" />
         </g>
       ))}
-      <ellipse cx="250" cy="322" rx="52" ry="8" fill="#0b1224" opacity="0.18">
-        <animate attributeName="rx" values="52;38;52;52;52" keyTimes="0;0.25;0.5;0.75;1" dur="1.2s" repeatCount="indefinite" />
+      <ellipse cx="250" cy="326" rx="52" ry="8" fill="#0b1224" opacity="0.18">
+        <animate attributeName="rx" values="52;36;52;52;52" keyTimes="0;0.25;0.5;0.75;1" dur="1.2s" repeatCount="indefinite" />
       </ellipse>
-      <Figura x={250} y={206} k={0.9} bote={{ v: [[0, 0], [0, -8], [0, -50], [0, -8], [0, 0]], dur: 1.2 }}>
-        <Miembro x={-14} y={66} largo={56} giro={{ v: [0, 12, 0, 12, 0], dur: 1.2 }} />
-        <Miembro x={14} y={66} largo={56} giro={{ v: [0, -12, 0, -12, 0], dur: 1.2 }} />
+      <Figura x={250} y={206} bote={{ v: [[0, 0], [0, -8], [0, -40], [0, -8], [0, 0]], dur: 1.2 }}>
+        <Pierna x={-12} giro={{ v: [0, 14, 0, 14, 0], dur: 1.2 }} />
+        <Pierna x={12} giro={{ v: [0, -14, 0, -14, 0], dur: 1.2 }} />
         <Torso />
-        <Miembro x={-30} y={14} largo={48} angulo={70} />
-        <Miembro x={30} y={14} largo={48} angulo={-70} />
+        <Brazo lado={-1} angulo={70} />
+        <Brazo lado={1} angulo={-70} />
         <Cabeza boca="abierta" />
       </Figura>
       <path d={medio} fill="none" stroke="#ef4444" strokeWidth="5" strokeLinecap="round">
@@ -526,8 +585,15 @@ function Soga() {
   )
 }
 
-/** Tomando mate en la mesa, con el termo y la ventana al atardecer. */
+/** Tomando mate en la mesa: levanta el mate (siempre derecho), toma con los ojitos cerrados, lo baja y descansa. */
 function Mate() {
+  const dur = 10
+  // descansa → sube → toma → baja → descansa (los instantes no van parejos: la pausa del sorbo es más larga)
+  const kt = [0, 0.3, 0.46, 0.7, 0.86, 1]
+  const reposo = 38
+  const sorbo = 126
+  const brazo = [reposo, reposo, sorbo, sorbo, reposo, reposo]
+  const contra = brazo.map((a) => -a)
   return (
     <Marco fondo="#fcd9a8">
       <rect x="320" y="46" width="130" height="130" rx="10" fill="#7dd3fc" stroke="#92400e" strokeWidth="8" />
@@ -536,25 +602,35 @@ function Mate() {
       <line x1="385" y1="46" x2="385" y2="176" stroke="#92400e" strokeWidth="6" />
       <line x1="320" y1="110" x2="450" y2="110" stroke="#92400e" strokeWidth="6" />
       <rect y="336" width="500" height="70" fill="#b45309" />
-      <Figura x={236} y={208} k={0.92} bote={{ v: [[0, 0], [0, -2], [0, 0]], dur: 3.4 }}>
+      <Figura x={236} y={196} bote={{ v: [[0, 0], [0, -2], [0, 0]], dur: 3.4 }}>
         <Torso />
-        <Miembro x={-30} y={14} largo={50} angulo={52} />
-        <Miembro x={30} y={14} giro={{ v: [-66, -66, -158, -158, -66], dur: 5 }} largo={48}>
-          <rect x="-11" y="40" width="22" height="26" rx="6" fill="#92400e" stroke="#451a03" strokeWidth="2" />
-          <rect x="-8" y="36" width="16" height="6" rx="2" fill="#16a34a" />
-          <line x1="4" y1="38" x2="14" y2="12" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
-        </Miembro>
+        <Brazo lado={-1} angulo={50} />
         <Cabeza
           boca="sonrisa"
+          anima={<Rotar v={[-2, -2, 6, 6, -2, -2]} kt={kt} dur={dur} />}
           extra={
             <g fill={PLACA} opacity="0">
-              <Parpadear valores={[0, 0, 0, 1, 1, 0, 0]} dur={5} />
+              <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.5;0.54;0.66;0.7;1" dur={`${dur}s`} repeatCount="indefinite" />
               <ellipse cx="-24" cy="-8" rx="15" ry="17" />
               <ellipse cx="24" cy="-8" rx="15" ry="17" />
               <path d="M-36 -8 Q-24 -1 -12 -8 M12 -8 Q24 -1 36 -8" fill="none" stroke="#eef4ff" strokeWidth="4" strokeLinecap="round" />
             </g>
           }
         />
+        {/* el brazo del mate va por delante de la cara; el mate se contragira para quedar siempre derecho */}
+        <Brazo lado={1} giro={{ v: brazo, dur, kt }}>
+          <g transform="translate(0 36)">
+            <g>
+              <Rotar v={contra} dur={dur} kt={kt} />
+              <line x1="3" y1="-4" x2="6" y2="-18" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
+              <circle cx="6" cy="-19" r="2.6" fill="#94a3b8" />
+              <path d="M-12 -2 Q-12 26 0 26 Q12 26 12 -2 Z" fill="#92400e" stroke="#451a03" strokeWidth="2.5" strokeLinejoin="round" />
+              <ellipse cx="0" cy="-2" rx="12" ry="4.5" fill="#4d7c0f" stroke="#451a03" strokeWidth="2" />
+              <path d="M-9 12 H9" stroke="#fbbf24" strokeWidth="3" strokeLinecap="round" />
+              <circle cx="0" cy="3" r="9" fill={TEAL_CLARO} stroke={TEAL_OSC} strokeWidth="2.5" />
+            </g>
+          </g>
+        </Brazo>
       </Figura>
       <rect x="64" y="294" width="372" height="18" rx="6" fill="#78350f" />
       <rect x="84" y="312" width="14" height="46" fill="#78350f" />
@@ -587,7 +663,7 @@ function Dormir() {
       <rect x="92" y="278" width="82" height="40" rx="16" fill="#f1f5f9" />
       <g transform="translate(138 266) rotate(-8)">
         <g transform="scale(0.78)">
-          <Cabeza dormida boca="o" />
+          <Cabeza dormida boca="o" quieta />
         </g>
       </g>
       <g>
@@ -607,6 +683,91 @@ function Dormir() {
   )
 }
 
+/**
+ * Bailando en la pista (suena música): una coreografía de 16 tiempos (8 s) con cuatro pasos que se repiten:
+ * brazos al cielo, el "disco" (un brazo arriba y el otro en la cadera), saltitos con los brazos arriba y el twist.
+ */
+function Baile() {
+  const D = 8
+  // un valor por tiempo (17 = 16 tiempos + el cierre, igual al primero)
+  const brazoDer = [-150, -45, -150, -45, -160, -160, -35, -35, -170, -135, -170, -135, -95, -60, -95, -60, -150]
+  const brazoIzq = [45, 150, 45, 150, 35, 35, 160, 160, 135, 170, 135, 170, 60, 95, 60, 95, 45]
+  const piernaDer = [-6, 6, -6, 6, -10, -10, 10, 10, -14, -4, -14, -4, 8, -8, 8, -8, -6]
+  const piernaIzq = [6, -6, 6, -6, 10, 10, -10, -10, 14, 4, 14, 4, -8, 8, -8, 8, 6]
+  const cuerpo = [-3, 3, -3, 3, -5, -5, 5, 5, 0, 0, 0, 0, -14, 14, -14, 14, -3]
+  const cabeza = [-8, 8, -8, 8, 0, -10, 0, 10, 0, 0, 0, 0, 10, -10, 10, -10, -8]
+  const bote = [0, -6, 0, -6, 0, -4, 0, -4, 0, -34, 0, -34, 0, -6, 0, -6, 0]
+  const baldosas = Array.from({ length: 7 }, (_, i) => i)
+  const colores = ['#f472b6', '#38bdf8', '#a78bfa', '#34d399']
+  return (
+    <Marco fondo="#1e1b4b">
+      {/* luces que barren la pista */}
+      <g transform="translate(70 0)">
+        <g>
+          <Rotar v={[-16, 16, -16]} dur={5} />
+          <path d="M0 0 L-80 430 L80 430Z" fill="#f472b6" opacity="0.16" />
+        </g>
+      </g>
+      <g transform="translate(430 0)">
+        <g>
+          <Rotar v={[16, -16, 16]} dur={6} />
+          <path d="M0 0 L-80 430 L80 430Z" fill="#38bdf8" opacity="0.16" />
+        </g>
+      </g>
+      {/* la bola de espejos */}
+      <line x1="250" y1="0" x2="250" y2="44" stroke="#94a3b8" strokeWidth="3" />
+      <circle cx="250" cy="66" r="24" fill="#cbd5e1" />
+      <path d="M226 66 H274 M232 54 H268 M232 78 H268 M250 42 V90 M238 44 V88 M262 44 V88" stroke="#94a3b8" strokeWidth="1.6" fill="none" />
+      <g fill="#fff">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <circle key={i} cx={[196, 304, 168, 332, 214, 286][i]} cy={[40, 54, 98, 96, 120, 126][i]} r="3">
+            <animate attributeName="opacity" values="0;1;0" dur="1.2s" begin={`${i * 0.2}s`} repeatCount="indefinite" />
+          </circle>
+        ))}
+      </g>
+      {/* la pista */}
+      <rect y="324" width="500" height="80" fill="#312e81" />
+      {baldosas.map((i) => (
+        <rect key={i} x={i * 76 - 20} y="330" width="70" height="56" rx="6" fill={colores[i % 4]} opacity="0.55">
+          <animate attributeName="fill" values={`${colores[i % 4]};${colores[(i + 1) % 4]};${colores[(i + 2) % 4]};${colores[(i + 3) % 4]};${colores[i % 4]}`} dur="4s" repeatCount="indefinite" />
+        </rect>
+      ))}
+      <ellipse cx="250" cy="336" rx="46" ry="8" fill="#0b1224" opacity="0.4">
+        <animate attributeName="rx" values={bote.map((b) => (46 + b * 0.45).toFixed(1)).join(';')} keyTimes={tiempos(17)} dur={`${D}s`} repeatCount="indefinite" />
+      </ellipse>
+      {/* notas */}
+      {[
+        { x: 70, t: '♪', d: 0 },
+        { x: 110, t: '♫', d: 1.3 },
+        { x: 390, t: '♪', d: 0.7 },
+        { x: 430, t: '♫', d: 2 },
+      ].map((n, i) => (
+        <text key={i} x={n.x} y="290" fill="#f8fafc" fontSize="34" fontWeight="700" opacity="0">
+          {n.t}
+          <animate attributeName="opacity" values="0;0.9;0" dur="3s" begin={`${n.d}s`} repeatCount="indefinite" />
+          <animateTransform attributeName="transform" type="translate" values="0 0;10 -150" dur="3s" begin={`${n.d}s`} repeatCount="indefinite" />
+        </text>
+      ))}
+      <Figura x={250} y={212} k={1.02} bote={{ v: bote.map((y) => [0, y] as [number, number]), dur: D }}>
+        <Pierna x={-12} giro={{ v: piernaIzq, dur: D }} />
+        <Pierna x={12} giro={{ v: piernaDer, dur: D }} />
+        {/* el cuerpo de arriba gira alrededor de la cadera */}
+        <g transform="translate(0 52)">
+          <g>
+            <Rotar v={cuerpo} dur={D} />
+            <g transform="translate(0 -52)">
+              <Torso />
+              <Brazo lado={-1} giro={{ v: brazoIzq, dur: D }} />
+              <Brazo lado={1} giro={{ v: brazoDer, dur: D }} />
+              <Cabeza boca="abierta" anima={<Rotar v={cabeza} dur={D} />} />
+            </g>
+          </g>
+        </g>
+      </Figura>
+    </Marco>
+  )
+}
+
 /** La escena elegida, en el mismo cuadro que la cara. `dia` cambia el cielo (de noche, estrellas y luna). */
 export function EscenaNooby({ escena, dia = true }: { escena: EscenaNooby; dia?: boolean }) {
   return (
@@ -619,6 +780,7 @@ export function EscenaNooby({ escena, dia = true }: { escena: EscenaNooby; dia?:
       {escena === 'soga' ? <Soga /> : null}
       {escena === 'mate' ? <Mate /> : null}
       {escena === 'dormir' ? <Dormir /> : null}
+      {escena === 'baile' ? <Baile /> : null}
     </div>
   )
 }

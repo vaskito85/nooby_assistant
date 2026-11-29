@@ -1606,7 +1606,7 @@ export function App() {
           <section className="lado-descanso">
             {humor === 'baile' || humor === 'dormido' ? (
               // Si suena música baila la cara; de noche duerme la escena (con luna y estrellas)
-              humor === 'baile' ? <Cara humor={humor} alTocar={alTocarCara} bateria={bateria} /> : <EscenaNooby escena="dormir" />
+              humor === 'baile' ? <EscenaNooby escena="baile" /> : <EscenaNooby escena="dormir" />
             ) : (
               <EscenaNooby escena={escenaDescanso} />
             )}
@@ -1640,7 +1640,7 @@ export function App() {
               )
             ) : (
               <>
-                <Cara humor={humor} alTocar={alTocarCara} bateria={bateria} />
+                {humor === 'baile' ? <EscenaNooby escena="baile" /> : <Cara humor={humor} alTocar={alTocarCara} bateria={bateria} />}
                 <Pensamiento visible={pensando} ok={enlaceOk} />
               </>
             )}

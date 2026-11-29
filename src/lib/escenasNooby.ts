@@ -3,7 +3,7 @@
 
 import { escenaClima } from './escenas'
 
-export type EscenaNooby = 'playa' | 'paseo' | 'paraguas' | 'pescar' | 'bici' | 'soga' | 'mate' | 'dormir'
+export type EscenaNooby = 'playa' | 'paseo' | 'paraguas' | 'pescar' | 'bici' | 'soga' | 'mate' | 'dormir' | 'baile'
 
 export const NOMBRES_ESCENAS: Record<EscenaNooby, string> = {
   playa: 'En la playa',
@@ -14,6 +14,7 @@ export const NOMBRES_ESCENAS: Record<EscenaNooby, string> = {
   soga: 'Saltando la soga',
   mate: 'Tomando mate',
   dormir: 'Durmiendo',
+  baile: 'Bailando',
 }
 
 /** Las que se van turnando mientras el celu descansa de día. */
